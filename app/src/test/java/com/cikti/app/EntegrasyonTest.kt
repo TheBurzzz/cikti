@@ -72,6 +72,19 @@ class EntegrasyonTest {
         assertEquals("iş tamamlanmalı (9)", 9, durum)
     }
 
+    @Test
+    fun sifreliBaglantiylaOzellikler() {
+        assumeTrue(adres != null)
+        val host = adres!!.substringBefore(':')
+        val port = adres.substringAfter(':').toInt()
+        val istemci = IppIstemci(host, port, "ipp/print", guvenli = true)
+        val oz = YaziciOzellikleri.coz(istemci.ozellikleriAl())
+        assertTrue(istemci.guvenli)
+        assertTrue(istemci.yaziciUri.startsWith("ipps://"))
+        assertTrue(oz.pwgVar)
+        println("IPPS ile özellikler alındı: ${oz.model}")
+    }
+
     /** Basit bir sayfa resmi (ARGB): çerçeve, üstte "yukarı" oku, sol altta turuncu kutu. 2 piksel/punto. */
     private class Resim(val g: Int, val y: Int) {
         val px = IntArray(g * y) { BEYAZ }

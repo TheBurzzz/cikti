@@ -125,7 +125,7 @@ fun YaziciKarti(model: AnaModel, tikla: (() -> Unit)?) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (y != null) YaziciDurumYazisi(model.yaziciDurumu)
+                if (y != null) YaziciDurumYazisi(model.yaziciDurumu, ayrinti = true)
                 else Text("Dokun ve listeden seç", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
             }
             if (tikla != null) {
@@ -141,33 +141,44 @@ fun YaziciKarti(model: AnaModel, tikla: (() -> Unit)?) {
 }
 
 @Composable
-fun YaziciDurumYazisi(d: YaziciDurumu) {
+fun YaziciDurumYazisi(d: YaziciDurumu, ayrinti: Boolean = false) {
     val renkler = MaterialTheme.colorScheme
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        when (d) {
-            YaziciDurumu.Bilinmiyor -> Unit
-            YaziciDurumu.Kontrol -> {
-                CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
-                Text("Bakılıyor…", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (d) {
+                YaziciDurumu.Bilinmiyor -> Unit
+                YaziciDurumu.Kontrol -> {
+                    CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
+                    Text("Bakılıyor…", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+                }
+                is YaziciDurumu.Hazir -> {
+                    DurumNoktasi(if (d.sorun == null) Yesil else Amber)
+                    Text(
+                        d.sorun ?: "Hazır",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (d.sorun == null) renkler.onSurfaceVariant else Amber,
+                    )
+                }
+                is YaziciDurumu.Ulasilamadi -> {
+                    DurumNoktasi(renkler.error)
+                    Text(
+                        if (d.wifiYok) "Telefon Wi-Fi'a bağlı değil" else "Ulaşılamadı",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = renkler.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            is YaziciDurumu.Hazir -> {
-                DurumNoktasi(if (d.sorun == null) Yesil else Amber)
-                Text(
-                    d.sorun ?: "Hazır",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (d.sorun == null) renkler.onSurfaceVariant else Amber,
-                )
-            }
-            YaziciDurumu.Ulasilamadi -> {
-                DurumNoktasi(renkler.error)
-                Text(
-                    "Ulaşılamadı · aynı Wi-Fi'da mısın?",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = renkler.error,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        }
+        if (ayrinti && d is YaziciDurumu.Ulasilamadi && !d.wifiYok) {
+            Text(
+                d.neden,
+                style = MaterialTheme.typography.labelSmall,
+                color = renkler.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

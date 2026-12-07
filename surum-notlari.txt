@@ -1,1 +1,3 @@
-İlk sürüm
+Wi-Fi zayıfken telefon interneti mobil veriden kullansa da yazıcıya Wi-Fi üzerinden bağlanır
+Yazıcı şifreli bağlantı istiyorsa onu da dener
+Yazıcıya ulaşılamazsa nedeni yazılır

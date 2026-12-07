@@ -1,10 +1,12 @@
 {
-  "surum": "1.0",
-  "kod": 1,
-  "apk": "apk/Cikti-v1.0.apk",
+  "surum": "1.1",
+  "kod": 2,
+  "apk": "apk/Cikti-v1.1.apk",
   "boyut": 2263659,
-  "sha256": "1a2e3e45cd0d963b3ddb30671a6014cc30aa7ea73c293ca72511b8d896f1be7a",
+  "sha256": "c0591f31ea9ed1585ac906d78a1f1449e4ba1f4e9495e7173360be7a264d1836",
   "notlar": [
-    "İlk sürüm"
+    "Wi-Fi zayıfken telefon interneti mobil veriden kullansa da yazıcıya Wi-Fi üzerinden bağlanır",
+    "Yazıcı şifreli bağlantı istiyorsa onu da dener",
+    "Yazıcıya ulaşılamazsa nedeni yazılır"
   ]
 }

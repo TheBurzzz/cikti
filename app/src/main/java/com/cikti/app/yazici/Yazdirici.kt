@@ -45,8 +45,9 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
         klasor.mkdirs()
         klasor.listFiles()?.forEach { it.delete() }
         val baglanti = yaziciyaBaglan()
-            ?: return Sonuc.Hata("Yazıcıya ulaşılamadı. Telefon ile yazıcı aynı Wi-Fi ağında mı, yazıcı açık mı?", true)
-        val (istemci, oz) = baglanti
+        if (baglanti is Baglanti.Hata) return Sonuc.Hata(baglanti.mesaj(), true)
+        val istemci = (baglanti as Baglanti.Tamam).istemci
+        val oz = baglanti.oz
         return try {
             when {
                 oz.pwgVar -> pwgIle(istemci, oz, sayfalar, kopya, renkli, isAdi, asama)
@@ -69,21 +70,38 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
         }
     }
 
-    /** Kayıtlı yazıcıya bağlanır; adresi değişmişse ağda yeniden bulup kaydı günceller. */
-    suspend fun yaziciyaBaglan(): Pair<IppIstemci, YaziciOzellikleri>? = withContext(Dispatchers.IO) {
-        val kayitli = ayarlar.yazici ?: return@withContext null
-        dene(kayitli)?.let { return@withContext it }
+    sealed interface Baglanti {
+        class Tamam(val istemci: IppIstemci, val oz: YaziciOzellikleri) : Baglanti
+        class Hata(val neden: String, val wifiYok: Boolean = false) : Baglanti {
+            fun mesaj(): String =
+                if (wifiYok) "Telefon Wi-Fi'a bağlı değil. Yazıcının bağlı olduğu Wi-Fi'a bağlanıp tekrar dene."
+                else "Yazıcıya ulaşılamadı ($neden). Telefon yazıcıyla aynı Wi-Fi ağında olmalı."
+        }
+    }
+
+    /**
+     * Kayıtlı yazıcıya, bulunduğu Wi-Fi ağı üzerinden bağlanır (telefon interneti mobil veriden
+     * kullanıyor olsa da). Adresi değişmişse ağda yeniden bulup kaydı günceller.
+     */
+    suspend fun yaziciyaBaglan(): Baglanti = withContext(Dispatchers.IO) {
+        val kayitli = ayarlar.yazici ?: return@withContext Baglanti.Hata("yazıcı seçilmedi")
+        if (!YaziciAgi.yerelAgVar(context)) return@withContext Baglanti.Hata("Wi-Fi yok", wifiYok = true)
+        val ilk = dene(kayitli)
+        if (ilk is Baglanti.Tamam) return@withContext ilk
         val bulunan = YaziciBulucu(context).ara(5_000L).firstOrNull { it.ayni(kayitli) }
-            ?: return@withContext null
+        if (bulunan == null || (bulunan.host == kayitli.host && bulunan.port == kayitli.port)) return@withContext ilk
         val yeni = bulunan.kayit()
         ayarlar.yazici = yeni
         dene(yeni)
     }
 
-    private fun dene(k: KayitliYazici): Pair<IppIstemci, YaziciOzellikleri>? = runCatching {
-        val i = IppIstemci(k.host, k.port, k.yol)
-        i to YaziciOzellikleri.coz(i.ozellikleriAl())
-    }.getOrNull()
+    private fun dene(k: KayitliYazici): Baglanti = try {
+        val ag = YaziciAgi.bul(context, k.host)
+        val i = IppIstemci(k.host, k.port, k.yol, YaziciAgi.acici(ag))
+        Baglanti.Tamam(i, YaziciOzellikleri.coz(i.ozellikleriAl()))
+    } catch (e: Exception) {
+        Baglanti.Hata(IppIstemci.hataAciklamasi(e))
+    }
 
     // ---------- PWG Raster (asıl yol) ----------
 

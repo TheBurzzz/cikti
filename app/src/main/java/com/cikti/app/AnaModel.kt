@@ -31,6 +31,7 @@ import com.cikti.app.yazici.BulunanYazici
 import com.cikti.app.yazici.IppIstemci
 import com.cikti.app.yazici.SistemYazdirma
 import com.cikti.app.yazici.Yazdirici
+import com.cikti.app.yazici.YaziciAgi
 import com.cikti.app.yazici.YaziciBulucu
 import com.cikti.app.yazici.YaziciOzellikleri
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +63,7 @@ sealed interface YaziciDurumu {
     data object Bilinmiyor : YaziciDurumu
     data object Kontrol : YaziciDurumu
     data class Hazir(val sorun: String?) : YaziciDurumu
-    data object Ulasilamadi : YaziciDurumu
+    data class Ulasilamadi(val neden: String, val wifiYok: Boolean) : YaziciDurumu
 }
 
 class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
@@ -287,7 +288,10 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
             yaziciDurumu = YaziciDurumu.Kontrol
             val baglanti = Yazdirici(app, ayarlar).yaziciyaBaglan()
             yazici = ayarlar.yazici ?: k
-            yaziciDurumu = if (baglanti == null) YaziciDurumu.Ulasilamadi else YaziciDurumu.Hazir(baglanti.second.sorun())
+            yaziciDurumu = when (baglanti) {
+                is Yazdirici.Baglanti.Tamam -> YaziciDurumu.Hazir(baglanti.oz.sorun())
+                is Yazdirici.Baglanti.Hata -> YaziciDurumu.Ulasilamadi(baglanti.neden, baglanti.wifiYok)
+            }
         }
     }
 
@@ -312,12 +316,17 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         val port = temiz.substringAfter(':', "631").toIntOrNull() ?: 631
         viewModelScope.launch {
             yaziciDurumu = YaziciDurumu.Kontrol
-            val oz = withContext(Dispatchers.IO) {
-                runCatching { YaziciOzellikleri.coz(IppIstemci(host, port).ozellikleriAl()) }.getOrNull()
+            val sonuc = withContext(Dispatchers.IO) {
+                runCatching {
+                    val ag = YaziciAgi.bul(app, host)
+                    YaziciOzellikleri.coz(IppIstemci(host, port, "ipp/print", YaziciAgi.acici(ag)).ozellikleriAl())
+                }
             }
+            val oz = sonuc.getOrNull()
             if (oz == null) {
-                yaziciDurumu = YaziciDurumu.Ulasilamadi
-                Toast.makeText(app, "$host adresinde yazıcı bulunamadı", Toast.LENGTH_LONG).show()
+                val neden = sonuc.exceptionOrNull()?.let { IppIstemci.hataAciklamasi(it) } ?: "bilinmiyor"
+                yaziciDurumu = YaziciDurumu.Ulasilamadi(neden, wifiYok = false)
+                Toast.makeText(app, "$host adresinde yazıcıya ulaşılamadı ($neden)", Toast.LENGTH_LONG).show()
             } else {
                 yaziciKaydet(KayitliYazici(oz.model ?: host, host, port, "ipp/print", oz.model, oz.uuid))
             }
