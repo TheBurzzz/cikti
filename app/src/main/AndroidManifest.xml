@@ -49,5 +49,10 @@
         <receiver
             android:name=".guncelleme.KurulumAlici"
             android:exported="false" />
+
+        <!-- Bilgisayarla eşleştirmedeki QR okuyucu Google Play hizmetlerinden önceden indirilsin. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
     </application>
 </manifest>

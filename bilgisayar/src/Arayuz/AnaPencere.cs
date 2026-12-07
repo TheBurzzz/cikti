@@ -1,0 +1,291 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using Net.Codecrete.QrCodeGenerator;
+
+namespace CiktiAlici
+{
+    /// <summary>Durum, yazıcı seçimi, telefon eşleştirme (QR) ve son işler.</summary>
+    internal sealed class AnaPencere : Form
+    {
+        readonly Baglam baglam;
+        readonly float o;
+
+        readonly LogoKutusu logo = new LogoKutusu();
+        readonly Label baslik = new Label();
+        readonly Label altBaslik = new Label();
+
+        readonly Kart durumKart = new Kart();
+        readonly Nokta nokta = new Nokta();
+        readonly Label durumYazi = new Label();
+        readonly Label durumAlt = new Label();
+
+        readonly Kart yaziciKart = new Kart();
+        readonly Label yaziciBaslik = new Label();
+        readonly ComboBox yaziciSecim = new ComboBox();
+
+        readonly Kart telefonKart = new Kart();
+        readonly Label telefonBaslik = new Label();
+        readonly PictureBox qr = new PictureBox();
+        readonly Label telefonYazi = new Label();
+        readonly LinkLabel qrGoster = new LinkLabel();
+        readonly LinkLabel yeniKod = new LinkLabel();
+
+        readonly Kart islerKart = new Kart();
+        readonly Label islerBaslik = new Label();
+        readonly ListBox isListesi = new ListBox();
+
+        readonly Label surumYazi = new Label();
+        readonly Button guncelleButon = new Button();
+
+        bool qrAcik;
+        bool yukleniyor;
+        string qrMetni = "";
+
+        public AnaPencere(Baglam baglam)
+        {
+            this.baglam = baglam;
+            SuspendLayout();
+            AutoScaleMode = AutoScaleMode.None;
+            o = DeviceDpi / 96f;
+            Text = "Çıktı Alıcı";
+            Icon = Tema.Simge;
+            BackColor = Tema.Arka;
+            Font = Tema.Yazi(9.5f);
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ShowInTaskbar = true;
+
+            Ekle(this, logo, 20, 18, 46, 46);
+            Etiket(this, baslik, "Çıktı Alıcı", Tema.Yari(15f), Tema.YaziRengi, 76, 14);
+            Etiket(this, altBaslik, "Telefondan gelen işleri yazıcıya gönderir", Tema.Yazi(9f), Tema.Soluk, 78, 45);
+
+            Controls.Add(durumKart);
+            Ekle(durumKart, nokta, 20, 22, 12, 12);
+            Etiket(durumKart, durumYazi, "", Tema.Yari(11f), Tema.YaziRengi, 40, 13);
+            Etiket(durumKart, durumAlt, "", Tema.Yazi(9f), Tema.Soluk, 41, 39);
+
+            Controls.Add(yaziciKart);
+            Etiket(yaziciKart, yaziciBaslik, "Yazıcı", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
+            yaziciSecim.DropDownStyle = ComboBoxStyle.DropDownList;
+            yaziciSecim.Font = Tema.Yazi(10f);
+            yaziciSecim.FlatStyle = FlatStyle.System;
+            Ekle(yaziciKart, yaziciSecim, 18, 40, 372, 28);
+            yaziciSecim.SelectedIndexChanged += delegate
+            {
+                if (!yukleniyor && yaziciSecim.SelectedItem != null) baglam.Ayar.Yazici = (string)yaziciSecim.SelectedItem;
+            };
+
+            Controls.Add(telefonKart);
+            Etiket(telefonKart, telefonBaslik, "", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
+            qr.SizeMode = PictureBoxSizeMode.CenterImage;
+            qr.BackColor = Color.White;
+            Ekle(telefonKart, qr, 94, 40, 220, 220);
+            telefonYazi.TextAlign = ContentAlignment.TopCenter;
+            Etiket(telefonKart, telefonYazi, "Telefonda: Çıktı → Yazıcı → Bilgisayarla eşleştir\nve bu kodu okut.", Tema.Yazi(9f), Tema.Soluk, 18, 266, false);
+            telefonYazi.Size = new Size(P(372), P(40));
+            Bag(telefonKart, qrGoster, "Eşleştirme kodunu göster", 18, 40);
+            qrGoster.LinkClicked += delegate { qrAcik = true; Yenile(); };
+            Bag(telefonKart, yeniKod, "Yeni kod oluştur", 0, 12);
+            yeniKod.LinkClicked += delegate { YeniKod(); };
+
+            Controls.Add(islerKart);
+            Etiket(islerKart, islerBaslik, "Son işler", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
+            isListesi.BorderStyle = BorderStyle.None;
+            isListesi.DrawMode = DrawMode.OwnerDrawFixed;
+            isListesi.ItemHeight = P(24);
+            isListesi.Font = Tema.Yazi(9.5f);
+            isListesi.SelectionMode = SelectionMode.None;
+            isListesi.BackColor = Color.White;
+            isListesi.DrawItem += IsCiz;
+            Ekle(islerKart, isListesi, 18, 40, 372, 96);
+
+            Etiket(this, surumYazi, "Sürüm " + Program.Surum, Tema.Yazi(8.5f), Tema.Soluk, 20, 0);
+            guncelleButon.Text = "Güncelle";
+            guncelleButon.Font = Tema.Yari(9.5f);
+            guncelleButon.FlatStyle = FlatStyle.Flat;
+            guncelleButon.FlatAppearance.BorderSize = 0;
+            guncelleButon.BackColor = Tema.Vurgu;
+            guncelleButon.ForeColor = Color.White;
+            guncelleButon.Cursor = Cursors.Hand;
+            Ekle(this, guncelleButon, 0, 0, 160, 32);
+            guncelleButon.Click += delegate { baglam.Guncelle(); };
+
+            ClientSize = new Size(P(440), P(700));
+            ResumeLayout(false);
+
+            YazicilariDoldur();
+            Yenile();
+        }
+
+        int P(float v) { return (int)Math.Round(v * o); }
+
+        void Ekle(Control ana, Control c, float x, float y, float g, float y2)
+        {
+            c.Bounds = new Rectangle(P(x), P(y), P(g), P(y2));
+            ana.Controls.Add(c);
+        }
+
+        void Etiket(Control ana, Label l, string metin, Font f, Color renk, float x, float y, bool otomatik = true)
+        {
+            l.Text = metin;
+            l.Font = f;
+            l.ForeColor = renk;
+            l.BackColor = ana is Kart ? Tema.KartRengi : Tema.Arka;
+            l.AutoSize = otomatik;
+            l.Location = new Point(P(x), P(y));
+            ana.Controls.Add(l);
+        }
+
+        void Bag(Control ana, LinkLabel l, string metin, float x, float y)
+        {
+            l.Text = metin;
+            l.Font = Tema.Yazi(9f);
+            l.LinkColor = Tema.Vurgu;
+            l.ActiveLinkColor = Tema.VurguKoyu;
+            l.LinkBehavior = LinkBehavior.HoverUnderline;
+            l.BackColor = Tema.KartRengi;
+            l.AutoSize = true;
+            l.Location = new Point(P(x), P(y));
+            ana.Controls.Add(l);
+        }
+
+        void YazicilariDoldur()
+        {
+            yukleniyor = true;
+            yaziciSecim.Items.Clear();
+            List<string> liste = WindowsYazici.Liste();
+            foreach (string y in liste) yaziciSecim.Items.Add(y);
+            string secili = WindowsYazici.Sec(baglam.Ayar.Yazici);
+            int i = liste.IndexOf(secili);
+            if (i >= 0) yaziciSecim.SelectedIndex = i;
+            yukleniyor = false;
+            if (i >= 0 && baglam.Ayar.Yazici != secili) baglam.Ayar.Yazici = secili;
+        }
+
+        void YeniKod()
+        {
+            if (baglam.Ayar.Eslesti &&
+                MessageBox.Show(this, "Yeni kod oluşturulursa telefonun yeniden eşleştirilmesi gerekir. Devam edilsin mi?",
+                    "Çıktı Alıcı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            baglam.YeniAnahtar();
+            qrAcik = true;
+            Yenile();
+        }
+
+        public void Yenile()
+        {
+            if (IsDisposed) return;
+            SuspendLayout();
+
+            // Durum
+            Alici a = baglam.Alici;
+            nokta.Renk = a.Bagli ? Tema.Basari : Tema.Uyari;
+            durumYazi.Text = a.DurumMetni;
+            IsKaydi son = baglam.Isler.Count > 0 ? baglam.Isler[0] : null;
+            durumAlt.Text = son != null
+                ? "Son iş: " + Alici.Saat(son.Zaman) + " · " + son.Ad + " · " + son.Sayfa + " sayfa"
+                : (baglam.Ayar.Eslesti ? "Telefon eşleşti" : "Telefon henüz eşleşmedi");
+            durumAlt.MaximumSize = new Size(P(360), 0);
+
+            // Telefon kartı
+            bool eslesti = baglam.Ayar.Eslesti;
+            bool qrGorunsun = !eslesti || qrAcik;
+            telefonBaslik.Text = eslesti ? "Telefon eşleşti  ✓" : "Telefonu eşleştir";
+            telefonBaslik.ForeColor = eslesti ? Tema.Basari : Tema.YaziRengi;
+            qr.Visible = qrGorunsun;
+            telefonYazi.Visible = qrGorunsun;
+            qrGoster.Visible = !qrGorunsun;
+            yeniKod.Visible = qrGorunsun;
+            if (qrGorunsun) QrCiz();
+
+            // Yerleşim
+            float y = 84;
+            durumKart.Bounds = Kutu(16, y, 408, 68); y += 68 + 12;
+            yaziciKart.Bounds = Kutu(16, y, 408, 84); y += 84 + 12;
+            float telefonY = qrGorunsun ? 316 : 70;
+            telefonKart.Bounds = Kutu(16, y, 408, telefonY); y += telefonY + 12;
+            yeniKod.Location = new Point(telefonKart.Width - yeniKod.Width - P(18), P(12));
+            islerKart.Bounds = Kutu(16, y, 408, 148); y += 148 + 12;
+            surumYazi.Location = new Point(P(20), P(y + 8));
+            guncelleButon.Location = new Point(P(424) - guncelleButon.Width, P(y));
+            guncelleButon.Visible = baglam.Guncellemesi != null;
+            if (baglam.Guncellemesi != null) guncelleButon.Text = "Güncelle (" + baglam.Guncellemesi.Surum + ")";
+            ClientSize = new Size(P(440), P(y + 44));
+
+            // İşler
+            isListesi.BeginUpdate();
+            isListesi.Items.Clear();
+            foreach (IsKaydi k in baglam.Isler) isListesi.Items.Add(k);
+            if (baglam.Isler.Count == 0) isListesi.Items.Add("Henüz iş gelmedi");
+            isListesi.EndUpdate();
+
+            ResumeLayout(true);
+            Invalidate(true);
+        }
+
+        Rectangle Kutu(float x, float y, float g, float h) { return new Rectangle(P(x), P(y), P(g), P(h)); }
+
+        void QrCiz()
+        {
+            string metin = baglam.Ayar.Anahtarlar.QrMetni();
+            if (metin == qrMetni && qr.Image != null) return;
+            qrMetni = metin;
+            QrCode kod = QrCode.EncodeText(metin, QrCode.Ecc.Medium);
+            int kenar = 4;
+            int n = kod.Size + 2 * kenar;
+            int birim = Math.Max(1, qr.Width / n);
+            var bmp = new Bitmap(n * birim, n * birim);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                using (var siyah = new SolidBrush(Color.Black))
+                {
+                    for (int yy = 0; yy < kod.Size; yy++)
+                        for (int xx = 0; xx < kod.Size; xx++)
+                            if (kod.GetModule(xx, yy)) g.FillRectangle(siyah, (xx + kenar) * birim, (yy + kenar) * birim, birim, birim);
+                }
+            }
+            Image eski = qr.Image;
+            qr.Image = bmp;
+            if (eski != null) eski.Dispose();
+        }
+
+        void IsCiz(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            e.Graphics.FillRectangle(Brushes.White, e.Bounds);
+            object o2 = isListesi.Items[e.Index];
+            var k = o2 as IsKaydi;
+            TextFormatFlags b = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            if (k == null)
+            {
+                TextRenderer.DrawText(e.Graphics, o2.ToString(), isListesi.Font, e.Bounds, Tema.Soluk, b);
+                return;
+            }
+            var saatAlani = new Rectangle(e.Bounds.X, e.Bounds.Y, P(46), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, Alici.Saat(k.Zaman), isListesi.Font, saatAlani, Tema.Soluk, b);
+            string sag = k.Basarili ? k.Sayfa + " sayfa" : "yazdırılamadı";
+            Size sagBoy = TextRenderer.MeasureText(sag, isListesi.Font);
+            var sagAlani = new Rectangle(e.Bounds.Right - sagBoy.Width - P(4), e.Bounds.Y, sagBoy.Width + P(4), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, sag, isListesi.Font, sagAlani, k.Basarili ? Tema.Basari : Tema.Hata, b);
+            var adAlani = new Rectangle(saatAlani.Right, e.Bounds.Y, sagAlani.X - saatAlani.Right - P(8), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, k.Ad, isListesi.Font, adAlani, Tema.YaziRengi, b);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (e.CloseReason == CloseReason.UserClosing && !baglam.Cikiliyor)
+            {
+                e.Cancel = true;
+                Hide();
+                baglam.ArkaPlandaIpucu();
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+    }
+}

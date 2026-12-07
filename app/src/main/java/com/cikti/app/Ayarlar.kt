@@ -2,6 +2,7 @@ package com.cikti.app
 
 import android.content.Context
 import com.cikti.app.belge.YatayYon
+import com.cikti.app.kopru.Anahtarlar
 
 data class KayitliYazici(
     val ad: String,
@@ -47,6 +48,19 @@ class Ayarlar(context: Context) {
     var yatayYon: YatayYon
         get() = if (p.getString("yon", "sol") == "sag") YatayYon.SAGA else YatayYon.SOLA
         set(v) = p.edit().putString("yon", if (v == YatayYon.SAGA) "sag" else "sol").apply()
+
+    /** İş bilgisayarındaki Çıktı Alıcı ile eşleşme anahtarı (QR'dan). */
+    var bilgisayar: Anahtarlar?
+        get() = Anahtarlar.qrdanOku(p.getString("pc_qr", null))
+        set(v) {
+            val e = p.edit()
+            if (v == null) e.remove("pc_qr").remove("pc_ad") else e.putString("pc_qr", v.qrMetni())
+            e.apply()
+        }
+
+    var bilgisayarAdi: String?
+        get() = p.getString("pc_ad", null)
+        set(v) = p.edit().putString("pc_ad", v).apply()
 
     /** Kâğıt kenarında bırakılan boşluk (mm). */
     var kenarMm: Float

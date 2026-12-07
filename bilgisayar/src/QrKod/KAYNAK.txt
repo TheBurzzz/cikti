@@ -1,0 +1,1 @@
+QR kodu üretici: https://github.com/manuelbl/QrCodeGenerator (MIT, commit 56ff55d) kaynak olarak eklendi.

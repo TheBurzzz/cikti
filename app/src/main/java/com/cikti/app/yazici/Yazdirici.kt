@@ -7,6 +7,7 @@ import com.cikti.app.KayitliYazici
 import com.cikti.app.belge.Cizim
 import com.cikti.app.belge.Sayfa
 import com.cikti.app.belge.SayfaCizimi
+import com.cikti.app.kopru.BilgisayarKanali
 import com.cikti.app.pdf.JpegPdfYazici
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,11 +26,13 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
 
     sealed interface Asama {
         data class Hazirlaniyor(val sayfa: Int, val toplam: Int) : Asama
-        data class Gonderiliyor(val yuzde: Int) : Asama
+        data class Gonderiliyor(val yuzde: Int, val bilgisayara: Boolean = false) : Asama
+        data object Bekleniyor : Asama
     }
 
     sealed interface Sonuc {
-        data object Basarili : Sonuc
+        /** [bilgisayar]: iş bilgisayar üzerinden gittiyse bilgisayarın cevabı. */
+        data class Basarili(val bilgisayar: BilgisayarKanali.Cevap? = null) : Sonuc
         data class Hata(val mesaj: String, val yedekOner: Boolean) : Sonuc
     }
 
@@ -44,8 +47,17 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
     ): Sonuc {
         klasor.mkdirs()
         klasor.listFiles()?.forEach { it.delete() }
+        // Bilgisayar eşleştiyse ve telefon yazıcının ağında değilse iş bilgisayar üzerinden gider.
+        val bilgisayarVar = ayarlar.bilgisayar != null
+        val kayitli = ayarlar.yazici
+        if (bilgisayarVar && (kayitli == null || !YaziciAgi.ayniAgda(context, kayitli.host))) {
+            return BilgisayarYolu(context, ayarlar).yazdir(sayfalar, kopya, renkli, isAdi, asama)
+        }
         val baglanti = yaziciyaBaglan()
-        if (baglanti is Baglanti.Hata) return Sonuc.Hata(baglanti.mesaj(), true)
+        if (baglanti is Baglanti.Hata) {
+            if (bilgisayarVar) return BilgisayarYolu(context, ayarlar).yazdir(sayfalar, kopya, renkli, isAdi, asama)
+            return Sonuc.Hata(baglanti.mesaj(), true)
+        }
         val istemci = (baglanti as Baglanti.Tamam).istemci
         val oz = baglanti.oz
         return try {
@@ -238,7 +250,7 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
                     sira++
                 }
             }
-            Sonuc.Basarili
+            Sonuc.Basarili()
         }
     }
 
@@ -261,7 +273,7 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
 
     private fun sonucu(y: IppYanit): Sonuc =
         if (y.basarili) {
-            Sonuc.Basarili
+            Sonuc.Basarili()
         } else {
             val mesaj = if (y.durum == 0x0507) "Yazıcı meşgul. Biraz sonra tekrar dene."
             else "Yazıcı işi kabul etmedi (${IppCozucu.durumAdi(y.durum)})."
@@ -274,16 +286,36 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
 object TamSayfa {
     class Jpeg(val veri: ByteArray, val genislik: Int, val yukseklik: Int)
 
-    fun jpeg(s: Sayfa, dpi: Int, ayarlar: Ayarlar, kalite: Int = 88): Jpeg {
+    fun jpeg(s: Sayfa, dpi: Int, ayarlar: Ayarlar, kalite: Int = 88, gri: Boolean = false): Jpeg {
         val (g, y) = PwgBaslik.a4Piksel(dpi)
         val bmp = Bitmap.createBitmap(g, y, Bitmap.Config.ARGB_8888)
         try {
             SayfaCizimi(s, g, y, ayarlar.kenarMm * dpi / 25.4f, ayarlar.yatayYon).use { it.bantCiz(bmp, 0) }
+            if (gri) griYap(bmp)
             val o = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.JPEG, kalite, o)
             return Jpeg(o.toByteArray(), g, y)
         } finally {
             bmp.recycle()
+        }
+    }
+
+    /** Siyah-beyaz istenince sayfayı griye çevirir (dosya da küçülür). */
+    private fun griYap(bmp: Bitmap) {
+        val g = bmp.width
+        val bant = 128
+        val px = IntArray(g * bant)
+        var ust = 0
+        while (ust < bmp.height) {
+            val h = minOf(bant, bmp.height - ust)
+            bmp.getPixels(px, 0, g, 0, ust, g, h)
+            for (i in 0 until g * h) {
+                val p = px[i]
+                val l = (((p shr 16) and 0xFF) * 77 + ((p shr 8) and 0xFF) * 150 + (p and 0xFF) * 29) shr 8
+                px[i] = (0xFF shl 24) or (l shl 16) or (l shl 8) or l
+            }
+            bmp.setPixels(px, 0, g, 0, ust, g, h)
+            ust += h
         }
     }
 }

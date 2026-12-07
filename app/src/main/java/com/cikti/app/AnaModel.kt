@@ -27,6 +27,14 @@ import com.cikti.app.belge.YatayYon
 import com.cikti.app.belge.YuklenenBelge
 import com.cikti.app.guncelleme.Guncelleme
 import com.cikti.app.guncelleme.GuncellemeBilgisi
+import com.cikti.app.kopru.Anahtarlar
+import com.cikti.app.kopru.BilgisayarKanali
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.cikti.app.yazici.BulunanYazici
 import com.cikti.app.yazici.IppIstemci
 import com.cikti.app.yazici.SistemYazdirma
@@ -54,9 +62,18 @@ data class SayfaDurumu(val sayfa: Sayfa, val secili: Boolean = true, val onizlem
 sealed interface YazdirmaDurumu {
     data object Bos : YazdirmaDurumu
     data class Hazirlaniyor(val sayfa: Int, val toplam: Int) : YazdirmaDurumu
-    data class Gonderiliyor(val yuzde: Int) : YazdirmaDurumu
-    data class Basarili(val sayfaSayisi: Int) : YazdirmaDurumu
+    data class Gonderiliyor(val yuzde: Int, val bilgisayara: Boolean = false) : YazdirmaDurumu
+    data object Bekleniyor : YazdirmaDurumu
+    data class Basarili(val sayfaSayisi: Int, val bilgisayar: String? = null) : YazdirmaDurumu
     data class Hata(val mesaj: String, val yedekOner: Boolean) : YazdirmaDurumu
+}
+
+sealed interface BilgisayarDurumu {
+    data object Eslesmedi : BilgisayarDurumu
+    data object Bilinmiyor : BilgisayarDurumu
+    data object Kontrol : BilgisayarDurumu
+    data class Hazir(val ad: String, val yazici: String, val yaziciVar: Boolean) : BilgisayarDurumu
+    data object CevapYok : BilgisayarDurumu
 }
 
 sealed interface YaziciDurumu {
@@ -112,6 +129,16 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     var araniyor by mutableStateOf(false)
         private set
 
+    // İş bilgisayarı (Çıktı Alıcı)
+    var bilgisayarDurumu by mutableStateOf<BilgisayarDurumu>(
+        if (ayarlar.bilgisayar != null) BilgisayarDurumu.Bilinmiyor else BilgisayarDurumu.Eslesmedi,
+    )
+        private set
+    val bilgisayarEslesti: Boolean get() = bilgisayarDurumu != BilgisayarDurumu.Eslesmedi
+    val bilgisayarAdi: String? get() = ayarlar.bilgisayarAdi
+    private var yoklamaIsi: Job? = null
+    private var sonYoklama = 0L
+
     // Ayarlar
     var yatayYon by mutableStateOf(ayarlar.yatayYon)
         private set
@@ -161,7 +188,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
                 sayfalar.addAll(yeni.sayfalar.map { SayfaDurumu(it) })
                 yukleniyor = false
                 onizlemeleriUret()
-                if (yazici != null && yaziciDurumu !is YaziciDurumu.Hazir) yaziciyiKontrolEt()
+                durumlariKontrolEt()
             } catch (e: Exception) {
                 yukleniyor = false
                 belgeHatasi = e.message ?: "Dosya açılamadı"
@@ -224,7 +251,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     fun yazdir() {
         val secili = sayfalar.filter { it.secili }.map { it.sayfa }
         if (secili.isEmpty() || yazdirmaIsi?.isActive == true) return
-        if (ayarlar.yazici == null) {
+        if (ayarlar.yazici == null && ayarlar.bilgisayar == null) {
             git(Ekran.Yazici)
             return
         }
@@ -235,15 +262,23 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
             val sonuc = Yazdirici(app, ayarlar).yazdir(secili, adet, renkli, belgeAdi.ifBlank { "Çıktı" }) { a ->
                 val d = when (a) {
                     is Yazdirici.Asama.Hazirlaniyor -> YazdirmaDurumu.Hazirlaniyor(a.sayfa, a.toplam)
-                    is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde)
+                    is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde, a.bilgisayara)
+                    Yazdirici.Asama.Bekleniyor -> YazdirmaDurumu.Bekleniyor
                 }
                 ana.post { if (yazdirmaIsi?.isActive == true) yazdirma = d }
             }
             yazici = ayarlar.yazici
             yazdirma = when (sonuc) {
                 is Yazdirici.Sonuc.Basarili -> {
-                    yaziciDurumu = YaziciDurumu.Hazir(null)
-                    YazdirmaDurumu.Basarili(secili.size * adet)
+                    val c = sonuc.bilgisayar
+                    if (c != null) {
+                        sonYoklama = System.currentTimeMillis()
+                        bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
+                        YazdirmaDurumu.Basarili(secili.size * adet, c.bilgisayar.ifBlank { "bilgisayar" })
+                    } else {
+                        yaziciDurumu = YaziciDurumu.Hazir(null)
+                        YazdirmaDurumu.Basarili(secili.size * adet)
+                    }
                 }
                 is Yazdirici.Sonuc.Hata -> YazdirmaDurumu.Hata(sonuc.mesaj, sonuc.yedekOner)
             }
@@ -274,6 +309,87 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     fun yazdirmaDurumunuKapat() {
         if (yazdirmaIsi?.isActive == true) return
         yazdirma = YazdirmaDurumu.Bos
+    }
+
+    // ---------------- İş bilgisayarı ----------------
+
+    /**
+     * Ana ekranda ya da belge açılınca: eşleşmiş bilgisayara, yoksa yazıcıya bakar.
+     * Bilgisayara her yoklama ntfy'de iki mesaj harcar; hazırsa 5 dakikada bir sorulur.
+     */
+    fun durumlariKontrolEt() {
+        if (ayarlar.bilgisayar != null) {
+            val bayat = System.currentTimeMillis() - sonYoklama > 5 * 60_000
+            if (bilgisayarDurumu !is BilgisayarDurumu.Hazir || bayat) bilgisayarYokla(arkaPlan = true)
+        } else if (yazici != null && yaziciDurumu !is YaziciDurumu.Hazir) {
+            yaziciyiKontrolEt()
+        }
+    }
+
+    /** [arkaPlan]: durum zaten "hazır"sa denetim sırasında "Bakılıyor…" gösterilmez. */
+    fun bilgisayarYokla(arkaPlan: Boolean = false) {
+        val a = ayarlar.bilgisayar ?: run {
+            bilgisayarDurumu = BilgisayarDurumu.Eslesmedi
+            return
+        }
+        if (yoklamaIsi?.isActive == true) return
+        yoklamaIsi = viewModelScope.launch {
+            if (!arkaPlan || bilgisayarDurumu !is BilgisayarDurumu.Hazir) bilgisayarDurumu = BilgisayarDurumu.Kontrol
+            val c = withContext(Dispatchers.IO) { runCatching { BilgisayarKanali(a).yokla() }.getOrNull() }
+            if (ayarlar.bilgisayar == null) return@launch
+            bilgisayarDurumu = if (c == null) {
+                BilgisayarDurumu.CevapYok
+            } else {
+                sonYoklama = System.currentTimeMillis()
+                if (c.bilgisayar.isNotBlank()) ayarlar.bilgisayarAdi = c.bilgisayar
+                BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
+            }
+        }
+    }
+
+    /** Bilgisayardaki Çıktı Alıcı penceresindeki QR kodu Google'ın kod okuyucusuyla okutur. */
+    fun bilgisayarEslestir(activity: Activity) {
+        val secenek = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        val tarayici = GmsBarcodeScanning.getClient(activity, secenek)
+        val moduller = ModuleInstall.getClient(activity)
+        moduller.areModulesAvailable(tarayici)
+            .addOnSuccessListener { d ->
+                if (d.areModulesAvailable()) {
+                    qrOku(tarayici)
+                } else {
+                    // Okuyucu, Google Play hizmetleri tarafından ilk kullanımda indirilir.
+                    Toast.makeText(app, "QR okuyucu hazırlanıyor, birkaç saniye sonra tekrar dene", Toast.LENGTH_LONG).show()
+                    moduller.installModules(ModuleInstallRequest.newBuilder().addApi(tarayici).build())
+                }
+            }
+            .addOnFailureListener { qrOku(tarayici) }
+    }
+
+    private fun qrOku(tarayici: GmsBarcodeScanner) {
+        tarayici.startScan()
+            .addOnSuccessListener { kod ->
+                val a = Anahtarlar.qrdanOku(kod.rawValue)
+                if (a == null) {
+                    Toast.makeText(app, "Bu, Çıktı Alıcı'nın kodu değil", Toast.LENGTH_LONG).show()
+                    return@addOnSuccessListener
+                }
+                ayarlar.bilgisayar = a
+                ayarlar.bilgisayarAdi = null
+                yoklamaIsi?.cancel()
+                sonYoklama = 0L
+                bilgisayarDurumu = BilgisayarDurumu.Bilinmiyor
+                bilgisayarYokla()
+                if (ekran == Ekran.Yazici && gecmis.lastOrNull() == Ekran.Onizleme) geri()
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(app, "QR kodu okunamadı: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    fun bilgisayarEslesmesiniKaldir() {
+        yoklamaIsi?.cancel()
+        ayarlar.bilgisayar = null
+        bilgisayarDurumu = BilgisayarDurumu.Eslesmedi
     }
 
     // ---------------- Yazıcı ----------------

@@ -38,6 +38,22 @@ object YaziciAgi {
 
     fun yerelAgVar(context: Context): Boolean = bul(context, "") != null
 
+    /** Telefon, yazıcıyla aynı alt ağdaki bir Wi-Fi/Ethernet ağına bağlı mı? */
+    fun ayniAgda(context: Context, host: String): Boolean {
+        val hedef = AltAg.ipv4(host) ?: return false
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.any { ag ->
+            val ozellik = cm.getNetworkCapabilities(ag)
+            val yerel = ozellik != null && (ozellik.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                ozellik.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+            yerel && cm.getLinkProperties(ag)?.linkAddresses?.any { la ->
+                val a = la.address
+                a is Inet4Address && AltAg.ayni(a.address, la.prefixLength, hedef)
+            } == true
+        }
+    }
+
     /** Bağlantıyı verilen ağa bağlı açan fonksiyon (ağ null ise varsayılan ağ). */
     fun acici(ag: Network?): (URL) -> URLConnection = { url -> ag?.openConnection(url) ?: url.openConnection() }
 }

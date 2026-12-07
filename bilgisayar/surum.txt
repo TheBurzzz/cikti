@@ -1,0 +1,4 @@
+surum=1.0.0
+boyut=153088
+sha256=d7ae9408a6067058db957ba41261cfcfc4e9456216aef12e698a944a8f52e177
+notlar=İlk sürüm

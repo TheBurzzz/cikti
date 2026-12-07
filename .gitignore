@@ -9,3 +9,7 @@ imza.properties
 *.iml
 .kotlin/
 captures/
+bilgisayar/bin/
+bilgisayar/obj/
+bilgisayar/test/bin/
+bilgisayar/test/obj/

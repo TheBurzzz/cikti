@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cikti.app.AnaModel
+import com.cikti.app.BilgisayarDurumu
 import com.cikti.app.R
 import com.cikti.app.YaziciDurumu
 
@@ -137,6 +138,87 @@ fun YaziciKarti(model: AnaModel, tikla: (() -> Unit)?) {
         Card(onClick = tikla, colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) { icerik() }
     } else {
         Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) { icerik() }
+    }
+}
+
+/** Ana ekranda ve ayarlarda: bilgisayar eşleştiyse onu, yoksa yazıcıyı gösterir. */
+@Composable
+fun YolKarti(model: AnaModel, tikla: () -> Unit) {
+    if (model.bilgisayarEslesti) BilgisayarKarti(model, tikla) else YaziciKarti(model, tikla)
+}
+
+/** Eşleşmiş iş bilgisayarı (Çıktı Alıcı) ve durumu. [tikla] null ise tıklanamaz. */
+@Composable
+fun BilgisayarKarti(model: AnaModel, tikla: (() -> Unit)?) {
+    val renkler = MaterialTheme.colorScheme
+    val icerik: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(renkler.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_bilgisayar), contentDescription = null, tint = renkler.onPrimaryContainer)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (model.bilgisayarAdi ?: "İş bilgisayarı") + " üzerinden",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                BilgisayarDurumYazisi(model.bilgisayarDurumu, ayrinti = true)
+            }
+            if (tikla != null) {
+                Text("Değiştir", color = renkler.primary, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+    if (tikla != null) {
+        Card(onClick = tikla, colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) { icerik() }
+    } else {
+        Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) { icerik() }
+    }
+}
+
+@Composable
+fun BilgisayarDurumYazisi(d: BilgisayarDurumu, ayrinti: Boolean = false) {
+    val renkler = MaterialTheme.colorScheme
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (d) {
+                BilgisayarDurumu.Eslesmedi, BilgisayarDurumu.Bilinmiyor -> Unit
+                BilgisayarDurumu.Kontrol -> {
+                    CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
+                    Text("Bakılıyor…", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+                }
+                is BilgisayarDurumu.Hazir -> {
+                    DurumNoktasi(if (d.yaziciVar) Yesil else Amber)
+                    Text(
+                        if (d.yaziciVar) "Hazır" + (if (d.yazici.isNotBlank()) " · ${d.yazici}" else "") else "Bilgisayarda yazıcı seçili değil",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (d.yaziciVar) renkler.onSurfaceVariant else Amber,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BilgisayarDurumu.CevapYok -> {
+                    DurumNoktasi(renkler.error)
+                    Text("Cevap yok", style = MaterialTheme.typography.bodySmall, color = renkler.error)
+                }
+            }
+        }
+        if (ayrinti && d == BilgisayarDurumu.CevapYok) {
+            Text(
+                "Bilgisayar kapalı ya da Çıktı Alıcı çalışmıyor",
+                style = MaterialTheme.typography.labelSmall,
+                color = renkler.onSurfaceVariant,
+            )
+        }
     }
 }
 

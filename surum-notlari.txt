@@ -1,3 +1,2 @@
-Wi-Fi zayıfken telefon interneti mobil veriden kullansa da yazıcıya Wi-Fi üzerinden bağlanır
-Yazıcı şifreli bağlantı istiyorsa onu da dener
-Yazıcıya ulaşılamazsa nedeni yazılır
+Telefon yazıcının Wi-Fi'ında değilken iş bilgisayarı üzerinden yazdırma (Çıktı Alıcı)
+Yazıcı ekranında Bilgisayarla eşleştir: bilgisayardaki QR kodu okut

@@ -20,6 +20,17 @@ PDF'te dikey ve yatay sayfalar karışık olsa da her sayfa kâğıda tam oturur
 
 Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaşılamazsa telefonun kendi yazdırma ekranıyla (yine doğru yönde) yazdırmak da mümkün.
 
+## Wi-Fi olmadan: iş bilgisayarı üzerinden
+
+Telefon yazıcının Wi-Fi ağında değilse (mobil veri, başka telefonun interneti) iş, yazıcının bağlı olduğu bilgisayardaki **Çıktı Alıcı** programıyla yazdırılır. Telefon ile bilgisayar internet üzerinden, şifreli konuşur.
+
+1. Bilgisayarda [`bilgisayar/CiktiAlici.exe`](bilgisayar/CiktiAlici.exe)'yi indir ve aç. Windows "bilgisayarınız korundu" derse **Ek bilgi → Yine de çalıştır**.
+   Program kendini kurar, Windows açılınca kendiliğinden başlar ve saatin yanındaki simgelerde durur.
+2. Programda yazıcı olarak Epson L3260'ın seçili olduğuna bak.
+3. Telefonda Çıktı → **Yazıcı** → **Bilgisayarla eşleştir**'e dokun ve programdaki QR kodu okut.
+
+Bundan sonra **Yazdır**'a basınca telefon yazıcının Wi-Fi'ındaysa doğrudan, değilse bilgisayar üzerinden yazdırır. Bilgisayar açık ve internete bağlı olmalı. Program yeni sürümünü bu depodan kendisi indirir.
+
 ## Güncelleme
 
 Uygulama her açılışta bu depodaki `guncelleme.json`'a bakar. Yeni sürüm varsa üstte **Güncelle** çıkar; dokununca indirir, doğrular ve kurar. İlk güncellemede Android, Çıktı'ya "bilinmeyen uygulamaları yükleme" izni sorar.
@@ -33,5 +44,6 @@ Uygulama her açılışta bu depodaki `guncelleme.json`'a bakar. Yeni sürüm va
 ## Teknik
 
 - Yazıcıyla IPP üzerinden konuşur, sayfaları PWG Raster olarak gönderir (yazıcı PDF ya da JPEG kabul ediyorsa onlar da desteklenir). Yazıcı ağda Bonjour ile bulunur; adresi değişirse kendiliğinden yeniden bulunur.
+- Bilgisayar yolu: sayfalar telefonda dikey A4'e oturtulup JPEG olarak, uçtan uca şifreli (AES-256 + HMAC; anahtar yalnız telefonda ve bilgisayarda, QR ile paylaşılır) [ntfy.sh](https://ntfy.sh) üzerinden gider. ntfy.sh'in ücretsiz sınırları: günde 250 mesaj, 3 saatte toplam 20 MB.
 - Arka planda hiçbir şey çalışmaz; uygulama sadece açıkken iş yapar.
 - Kaynak kodu bu depoda. Uygulamanın imza anahtarı ayrı, gizli bir depoda tutulur.

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Linux'ta da çalışan deneme aracı: şifre/biçim uyumu ve ntfy üzerinden canlı alıcı denemesi. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>SYSLIB0014;SYSLIB0021</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Deneme.cs" />
+    <Compile Include="../src/Kopru/*.cs" />
+    <Compile Include="../src/Alici.cs" />
+    <Compile Include="../src/Kayit.cs" />
+    <Compile Include="../src/Ayarlar.cs" />
+  </ItemGroup>
+</Project>

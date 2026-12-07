@@ -1,12 +1,11 @@
 {
-  "surum": "1.1",
-  "kod": 2,
-  "apk": "apk/Cikti-v1.1.apk",
-  "boyut": 2263659,
-  "sha256": "c0591f31ea9ed1585ac906d78a1f1449e4ba1f4e9495e7173360be7a264d1836",
+  "surum": "1.2",
+  "kod": 3,
+  "apk": "apk/Cikti-v1.2.apk",
+  "boyut": 2819150,
+  "sha256": "d42620cc66734a0b6f0c8dd4728662518d7e1391b6884b5ef50a7705b02cf798",
   "notlar": [
-    "Wi-Fi zayıfken telefon interneti mobil veriden kullansa da yazıcıya Wi-Fi üzerinden bağlanır",
-    "Yazıcı şifreli bağlantı istiyorsa onu da dener",
-    "Yazıcıya ulaşılamazsa nedeni yazılır"
+    "Telefon yazıcının Wi-Fi'ında değilken iş bilgisayarı üzerinden yazdırma (Çıktı Alıcı)",
+    "Yazıcı ekranında Bilgisayarla eşleştir: bilgisayardaki QR kodu okut"
   ]
 }
