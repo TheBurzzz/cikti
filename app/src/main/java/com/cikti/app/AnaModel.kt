@@ -1,0 +1,414 @@
+package com.cikti.app
+
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.cikti.app.belge.BelgeYukleyici
+import com.cikti.app.belge.Cizim
+import com.cikti.app.belge.Sayfa
+import com.cikti.app.belge.SayfaCizimi
+import com.cikti.app.belge.YatayYon
+import com.cikti.app.belge.YuklenenBelge
+import com.cikti.app.guncelleme.Guncelleme
+import com.cikti.app.guncelleme.GuncellemeBilgisi
+import com.cikti.app.yazici.BulunanYazici
+import com.cikti.app.yazici.IppIstemci
+import com.cikti.app.yazici.SistemYazdirma
+import com.cikti.app.yazici.Yazdirici
+import com.cikti.app.yazici.YaziciBulucu
+import com.cikti.app.yazici.YaziciOzellikleri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+sealed interface Ekran {
+    data object Ana : Ekran
+    data object Onizleme : Ekran
+    data object Yazici : Ekran
+    data object Ayarlar : Ekran
+}
+
+data class SayfaDurumu(val sayfa: Sayfa, val secili: Boolean = true, val onizleme: ImageBitmap? = null)
+
+sealed interface YazdirmaDurumu {
+    data object Bos : YazdirmaDurumu
+    data class Hazirlaniyor(val sayfa: Int, val toplam: Int) : YazdirmaDurumu
+    data class Gonderiliyor(val yuzde: Int) : YazdirmaDurumu
+    data class Basarili(val sayfaSayisi: Int) : YazdirmaDurumu
+    data class Hata(val mesaj: String, val yedekOner: Boolean) : YazdirmaDurumu
+}
+
+sealed interface YaziciDurumu {
+    data object Bilinmiyor : YaziciDurumu
+    data object Kontrol : YaziciDurumu
+    data class Hazir(val sorun: String?) : YaziciDurumu
+    data object Ulasilamadi : YaziciDurumu
+}
+
+class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
+    private val app get() = getApplication<Application>()
+    private val ana = Handler(Looper.getMainLooper())
+    val ayarlar = Ayarlar(uygulama)
+
+    var ekran by mutableStateOf<Ekran>(Ekran.Ana)
+        private set
+    private val gecmis = ArrayDeque<Ekran>()
+    var paylasimdan by mutableStateOf(false)
+        private set
+
+    fun git(e: Ekran) {
+        if (e == ekran) return
+        gecmis.addLast(ekran)
+        ekran = e
+    }
+
+    fun geri() {
+        when (ekran) {
+            Ekran.Ana -> Unit
+            Ekran.Onizleme -> belgeyiKapat()
+            else -> ekran = gecmis.removeLastOrNull() ?: Ekran.Ana
+        }
+    }
+
+    // Belge
+    var belgeAdi by mutableStateOf("")
+        private set
+    val sayfalar = mutableStateListOf<SayfaDurumu>()
+    var yukleniyor by mutableStateOf(false)
+        private set
+    var belgeHatasi by mutableStateOf<String?>(null)
+        private set
+    var kopya by mutableIntStateOf(1)
+    var renkli by mutableStateOf(ayarlar.renkli)
+    var yazdirma by mutableStateOf<YazdirmaDurumu>(YazdirmaDurumu.Bos)
+
+    // Yazıcı
+    var yazici by mutableStateOf(ayarlar.yazici)
+        private set
+    var yaziciDurumu by mutableStateOf<YaziciDurumu>(YaziciDurumu.Bilinmiyor)
+        private set
+    val bulunanlar = mutableStateListOf<BulunanYazici>()
+    var araniyor by mutableStateOf(false)
+        private set
+
+    // Ayarlar
+    var yatayYon by mutableStateOf(ayarlar.yatayYon)
+        private set
+    var kenarMm by mutableFloatStateOf(ayarlar.kenarMm)
+        private set
+
+    // Güncelleme
+    var guncelleme by mutableStateOf<GuncellemeBilgisi?>(null)
+        private set
+    var guncellemeIndiriliyor by mutableStateOf<Int?>(null)
+        private set
+
+    private var belge: YuklenenBelge? = null
+    private var onizlemeIsi: Job? = null
+    private var yazdirmaIsi: Job? = null
+    private var kontrolIsi: Job? = null
+
+    init {
+        guncellemeDenetle(sessiz = true)
+    }
+
+    // ---------------- Belge ----------------
+
+    fun belgeAc(uriler: List<Uri>, paylasim: Boolean) {
+        paylasimdan = paylasim
+        gecmis.clear()
+        if (!paylasim) gecmis.addLast(Ekran.Ana)
+        ekran = Ekran.Onizleme
+        yukleniyor = true
+        belgeHatasi = null
+        yazdirma = YazdirmaDurumu.Bos
+        kopya = 1
+        renkli = ayarlar.renkli
+        sayfalar.clear()
+        onizlemeIsi?.cancel()
+        viewModelScope.launch {
+            try {
+                val yeni = withContext(Cizim.dispatcher) {
+                    Cizim.kilit.withLock {
+                        belge?.kapat()
+                        belge = null
+                        BelgeYukleyici.yukle(app, uriler)
+                    }
+                }
+                belge = yeni
+                belgeAdi = yeni.ad
+                sayfalar.addAll(yeni.sayfalar.map { SayfaDurumu(it) })
+                yukleniyor = false
+                onizlemeleriUret()
+                if (yazici != null && yaziciDurumu !is YaziciDurumu.Hazir) yaziciyiKontrolEt()
+            } catch (e: Exception) {
+                yukleniyor = false
+                belgeHatasi = e.message ?: "Dosya açılamadı"
+            }
+        }
+    }
+
+    fun sayfaDegistir(i: Int) {
+        val s = sayfalar.getOrNull(i) ?: return
+        sayfalar[i] = s.copy(secili = !s.secili)
+    }
+
+    val seciliSayisi: Int get() = sayfalar.count { it.secili }
+
+    private fun onizlemeleriUret() {
+        onizlemeIsi?.cancel()
+        val liste = sayfalar.map { it.sayfa }
+        val yon = yatayYon
+        val kenar = kenarMm
+        onizlemeIsi = viewModelScope.launch {
+            val g = 360
+            val y = (g * 297f / 210f).roundToInt()
+            val kenarPx = kenar / 210f * g
+            liste.forEachIndexed { i, sayfa ->
+                val bmp = withContext(Cizim.dispatcher) {
+                    Cizim.kilit.withLock {
+                        runCatching {
+                            SayfaCizimi(sayfa, g, y, kenarPx, yon).use { c ->
+                                Bitmap.createBitmap(g, y, Bitmap.Config.ARGB_8888).also { c.bantCiz(it, 0) }
+                            }
+                        }.getOrNull()
+                    }
+                } ?: return@forEachIndexed
+                val mevcut = sayfalar.getOrNull(i)
+                if (mevcut != null && mevcut.sayfa === sayfa) sayfalar[i] = mevcut.copy(onizleme = bmp.asImageBitmap())
+            }
+        }
+    }
+
+    fun belgeyiKapat() {
+        yazdirmaIsi?.cancel()
+        onizlemeIsi?.cancel()
+        sayfalar.clear()
+        belgeAdi = ""
+        belgeHatasi = null
+        yazdirma = YazdirmaDurumu.Bos
+        gecmis.clear()
+        ekran = Ekran.Ana
+        paylasimdan = false
+        viewModelScope.launch(Cizim.dispatcher) {
+            Cizim.kilit.withLock {
+                belge?.kapat()
+                belge = null
+            }
+        }
+    }
+
+    // ---------------- Yazdırma ----------------
+
+    fun yazdir() {
+        val secili = sayfalar.filter { it.secili }.map { it.sayfa }
+        if (secili.isEmpty() || yazdirmaIsi?.isActive == true) return
+        if (ayarlar.yazici == null) {
+            git(Ekran.Yazici)
+            return
+        }
+        ayarlar.renkli = renkli
+        val adet = kopya
+        yazdirmaIsi = viewModelScope.launch {
+            yazdirma = YazdirmaDurumu.Hazirlaniyor(0, secili.size)
+            val sonuc = Yazdirici(app, ayarlar).yazdir(secili, adet, renkli, belgeAdi.ifBlank { "Çıktı" }) { a ->
+                val d = when (a) {
+                    is Yazdirici.Asama.Hazirlaniyor -> YazdirmaDurumu.Hazirlaniyor(a.sayfa, a.toplam)
+                    is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde)
+                }
+                ana.post { if (yazdirmaIsi?.isActive == true) yazdirma = d }
+            }
+            yazici = ayarlar.yazici
+            yazdirma = when (sonuc) {
+                is Yazdirici.Sonuc.Basarili -> {
+                    yaziciDurumu = YaziciDurumu.Hazir(null)
+                    YazdirmaDurumu.Basarili(secili.size * adet)
+                }
+                is Yazdirici.Sonuc.Hata -> YazdirmaDurumu.Hata(sonuc.mesaj, sonuc.yedekOner)
+            }
+        }
+    }
+
+    /** Telefonun kendi yazdırma ekranıyla (yedek yol). */
+    fun sistemleYazdir(activity: Activity) {
+        val secili = sayfalar.filter { it.secili }.map { it.sayfa }
+        if (secili.isEmpty()) return
+        yazdirmaIsi = viewModelScope.launch {
+            yazdirma = YazdirmaDurumu.Hazirlaniyor(0, secili.size)
+            val dosya = runCatching {
+                withContext(Cizim.dispatcher) {
+                    Cizim.kilit.withLock {
+                        SistemYazdirma.pdfHazirla(app, secili, ayarlar) { s, t ->
+                            ana.post { yazdirma = YazdirmaDurumu.Hazirlaniyor(s, t) }
+                        }
+                    }
+                }
+            }
+            yazdirma = YazdirmaDurumu.Bos
+            dosya.onSuccess { SistemYazdirma.baslat(activity, it, belgeAdi.ifBlank { "Çıktı" }, renkli) }
+                .onFailure { yazdirma = YazdirmaDurumu.Hata("Sayfalar hazırlanamadı.", false) }
+        }
+    }
+
+    fun yazdirmaDurumunuKapat() {
+        if (yazdirmaIsi?.isActive == true) return
+        yazdirma = YazdirmaDurumu.Bos
+    }
+
+    // ---------------- Yazıcı ----------------
+
+    fun yaziciyiKontrolEt() {
+        val k = ayarlar.yazici ?: run {
+            yaziciDurumu = YaziciDurumu.Bilinmiyor
+            return
+        }
+        if (kontrolIsi?.isActive == true) return
+        kontrolIsi = viewModelScope.launch {
+            yaziciDurumu = YaziciDurumu.Kontrol
+            val baglanti = Yazdirici(app, ayarlar).yaziciyaBaglan()
+            yazici = ayarlar.yazici ?: k
+            yaziciDurumu = if (baglanti == null) YaziciDurumu.Ulasilamadi else YaziciDurumu.Hazir(baglanti.second.sorun())
+        }
+    }
+
+    fun yaziciAra() {
+        if (araniyor) return
+        araniyor = true
+        bulunanlar.clear()
+        viewModelScope.launch {
+            runCatching {
+                YaziciBulucu(app).ara(7_000L) { b -> if (bulunanlar.none { it.anahtar == b.anahtar }) bulunanlar.add(b) }
+            }
+            araniyor = false
+        }
+    }
+
+    fun yaziciSec(b: BulunanYazici) = yaziciKaydet(b.kayit())
+
+    fun yaziciElleEkle(adres: String) {
+        val temiz = adres.trim().removePrefix("http://").removePrefix("ipp://").substringBefore('/')
+        if (temiz.isEmpty()) return
+        val host = temiz.substringBefore(':')
+        val port = temiz.substringAfter(':', "631").toIntOrNull() ?: 631
+        viewModelScope.launch {
+            yaziciDurumu = YaziciDurumu.Kontrol
+            val oz = withContext(Dispatchers.IO) {
+                runCatching { YaziciOzellikleri.coz(IppIstemci(host, port).ozellikleriAl()) }.getOrNull()
+            }
+            if (oz == null) {
+                yaziciDurumu = YaziciDurumu.Ulasilamadi
+                Toast.makeText(app, "$host adresinde yazıcı bulunamadı", Toast.LENGTH_LONG).show()
+            } else {
+                yaziciKaydet(KayitliYazici(oz.model ?: host, host, port, "ipp/print", oz.model, oz.uuid))
+            }
+        }
+    }
+
+    private fun yaziciKaydet(k: KayitliYazici) {
+        ayarlar.yazici = k
+        yazici = k
+        kontrolIsi?.cancel()
+        yaziciyiKontrolEt()
+        // Yazdırmaya çalışırken yazıcı seçmeye gelindiyse, seçince sayfalara dön.
+        if (ekran == Ekran.Yazici && gecmis.lastOrNull() == Ekran.Onizleme) geri()
+    }
+
+    fun testSayfasi() {
+        viewModelScope.launch {
+            val f = withContext(Dispatchers.IO) { TestSayfasi.olustur(app) }
+            belgeAc(listOf(Uri.fromFile(f)), paylasim = false)
+        }
+    }
+
+    // ---------------- Ayarlar ----------------
+
+    fun varsayilanRenk(r: Boolean) {
+        ayarlar.renkli = r
+        renkli = r
+    }
+
+    fun yatayYonDegistir(y: YatayYon) {
+        if (y == yatayYon) return
+        ayarlar.yatayYon = y
+        yatayYon = y
+        if (sayfalar.isNotEmpty()) onizlemeleriUret()
+    }
+
+    fun kenarDegistir(mm: Float) {
+        if (mm == kenarMm) return
+        ayarlar.kenarMm = mm
+        kenarMm = mm
+        if (sayfalar.isNotEmpty()) onizlemeleriUret()
+    }
+
+    // ---------------- Güncelleme ----------------
+
+    fun guncellemeDenetle(sessiz: Boolean) {
+        viewModelScope.launch {
+            val sonuc = runCatching { Guncelleme.denetle() }
+            guncelleme = sonuc.getOrNull()
+            if (!sessiz) {
+                val mesaj = when {
+                    sonuc.isFailure -> "Güncellemeye bakılamadı (internet?)"
+                    guncelleme == null -> "Uygulama güncel"
+                    else -> null
+                }
+                mesaj?.let { Toast.makeText(app, it, Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    fun guncellemeyiKur(activity: Activity) {
+        val b = guncelleme ?: return
+        if (guncellemeIndiriliyor != null) return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(activity, "Çıktı'ya \"Bilinmeyen uygulamaları yükle\" izni ver, sonra tekrar Güncelle'ye bas", Toast.LENGTH_LONG).show()
+            activity.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")),
+            )
+            return
+        }
+        viewModelScope.launch {
+            guncellemeIndiriliyor = 0
+            try {
+                val apk = Guncelleme.indir(app, b) { y -> ana.post { guncellemeIndiriliyor = y } }
+                if (!Guncelleme.imzaUyumlu(app, apk)) {
+                    Toast.makeText(app, "Bu sürüm farklı imzalı. Uygulamayı silip GitHub'dan yeniden kurman gerekiyor.", Toast.LENGTH_LONG).show()
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Guncelleme.SAYFA)))
+                } else {
+                    withContext(Dispatchers.IO) { Guncelleme.kur(app, apk) }
+                }
+            } catch (e: Exception) {
+                Toast.makeText(app, "Güncelleme indirilemedi: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                guncellemeIndiriliyor = null
+            }
+        }
+    }
+
+    override fun onCleared() {
+        val b = belge ?: return
+        belge = null
+        CoroutineScope(Cizim.dispatcher).launch { Cizim.kilit.withLock { b.kapat() } }
+    }
+}

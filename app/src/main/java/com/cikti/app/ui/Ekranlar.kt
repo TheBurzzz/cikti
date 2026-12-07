@@ -1,0 +1,549 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.cikti.app.ui
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.cikti.app.AnaModel
+import com.cikti.app.BuildConfig
+import com.cikti.app.Ekran
+import com.cikti.app.R
+import com.cikti.app.SayfaDurumu
+import com.cikti.app.YazdirmaDurumu
+import com.cikti.app.belge.YatayYon
+import kotlinx.coroutines.delay
+
+@Composable
+fun Uygulama(model: AnaModel, activity: ComponentActivity) {
+    val geri: () -> Unit = {
+        if (model.ekran == Ekran.Onizleme && model.paylasimdan) activity.finish() else model.geri()
+    }
+    BackHandler(enabled = model.ekran != Ekran.Ana, onBack = geri)
+    when (model.ekran) {
+        Ekran.Ana -> AnaEkran(model, activity)
+        Ekran.Onizleme -> OnizlemeEkrani(model, activity, geri)
+        Ekran.Yazici -> YaziciEkrani(model, geri)
+        Ekran.Ayarlar -> AyarlarEkrani(model, activity, geri)
+    }
+}
+
+// ---------------------------------------------------------------- Ana ekran
+
+@Composable
+private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
+    val renkler = MaterialTheme.colorScheme
+    val secici = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uriler ->
+        if (uriler.isNotEmpty()) model.belgeAc(uriler, paylasim = false)
+    }
+    LaunchedEffect(Unit) { model.yaziciyiKontrolEt() }
+    Scaffold(
+        containerColor = renkler.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Çıktı", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = { model.git(Ekran.Ayarlar) }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = renkler.background),
+            )
+        },
+    ) { ic ->
+        Column(
+            Modifier.fillMaxSize().padding(ic).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            GuncellemeSeridi(model, activity)
+            YaziciKarti(model) {
+                model.git(Ekran.Yazici)
+            }
+            Card(
+                onClick = { secici.launch(arrayOf("application/pdf", "image/*")) },
+                modifier = Modifier.fillMaxWidth().height(170.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = renkler.primary, contentColor = renkler.onPrimary),
+            ) {
+                Column(
+                    Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Box(
+                        Modifier.size(52.dp).clip(CircleShape).background(renkler.onPrimary.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(28.dp))
+                    }
+                    Column {
+                        Text("PDF seç ve yazdır", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("OneDrive ya da telefondan", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            Text(
+                "OneDrive'da dosyayı aç → Paylaş → Çıktı",
+                style = MaterialTheme.typography.bodySmall,
+                color = renkler.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Önizleme
+
+@Composable
+private fun OnizlemeEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    Scaffold(
+        containerColor = renkler.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = geri) { Icon(Icons.Filled.Close, contentDescription = "Kapat") }
+                },
+                title = {
+                    Column {
+                        Text(
+                            model.belgeAdi.ifBlank { "Açılıyor…" },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (model.sayfalar.isNotEmpty()) {
+                            Text("${model.sayfalar.size} sayfa", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { model.git(Ekran.Ayarlar) }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Ayarlar")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = renkler.background),
+            )
+        },
+        bottomBar = {
+            if (!model.yukleniyor && model.belgeHatasi == null && model.sayfalar.isNotEmpty()) AltPanel(model)
+        },
+    ) { ic ->
+        Column(Modifier.fillMaxSize().padding(ic)) {
+            GuncellemeSeridi(model, activity, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            when {
+                model.yukleniyor -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                model.belgeHatasi != null -> Column(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = renkler.error, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(model.belgeHatasi ?: "", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                    Spacer(Modifier.height(20.dp))
+                    OutlinedButton(onClick = geri) { Text("Kapat") }
+                }
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    itemsIndexed(model.sayfalar) { i, s ->
+                        SayfaKarti(i, s) { model.sayfaDegistir(i) }
+                    }
+                }
+            }
+        }
+    }
+    YazdirmaPenceresi(model, activity)
+}
+
+@Composable
+private fun SayfaKarti(no: Int, s: SayfaDurumu, tikla: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    val sekil = RoundedCornerShape(12.dp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(210f / 297f)
+                .clip(sekil)
+                .background(Color.White)
+                .border(if (s.secili) 2.5.dp else 1.dp, if (s.secili) renkler.primary else renkler.outlineVariant, sekil)
+                .clickable(onClick = tikla),
+        ) {
+            val resim = s.onizleme
+            if (resim != null) {
+                Image(resim, contentDescription = "Sayfa ${no + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            } else {
+                CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), strokeWidth = 2.dp)
+            }
+            if (!s.secili) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.65f)))
+            SecimIsareti(s.secili, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (s.sayfa.yatay) "Sayfa ${no + 1} · döndürüldü" else "Sayfa ${no + 1}",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (s.secili) renkler.onSurface else renkler.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AltPanel(model: AnaModel) {
+    val renkler = MaterialTheme.colorScheme
+    Surface(
+        color = renkler.surfaceContainer,
+        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { model.git(Ekran.Yazici) }.padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(16.dp), tint = renkler.onSurfaceVariant)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    model.yazici?.gorunenAd ?: "Yazıcı seçilmedi — dokun",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = renkler.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (model.yazici != null) {
+                    Spacer(Modifier.width(8.dp))
+                    YaziciDurumYazisi(model.yaziciDurumu)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                KopyaSecici(model.kopya) { model.kopya = it.coerceIn(1, 20) }
+                Spacer(Modifier.weight(1f))
+                Secenekler(listOf("Siyah-beyaz", "Renkli"), if (model.renkli) 1 else 0) { model.renkli = it == 1 }
+            }
+            val n = model.seciliSayisi
+            Button(
+                onClick = { model.yazdir() },
+                enabled = n > 0,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    when {
+                        n == 0 -> "Yazdırılacak sayfa seç"
+                        model.kopya > 1 -> "Yazdır · $n sayfa × ${model.kopya}"
+                        else -> "Yazdır · $n sayfa"
+                    },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun YazdirmaPenceresi(model: AnaModel, activity: ComponentActivity) {
+    val d = model.yazdirma
+    LaunchedEffect(d) {
+        if (d is YazdirmaDurumu.Basarili && model.paylasimdan) {
+            delay(1_800)
+            activity.finish()
+        }
+    }
+    if (d is YazdirmaDurumu.Bos) return
+    val renkler = MaterialTheme.colorScheme
+    val mesgul = d is YazdirmaDurumu.Hazirlaniyor || d is YazdirmaDurumu.Gonderiliyor
+    Dialog(
+        onDismissRequest = { if (!mesgul) model.yazdirmaDurumunuKapat() },
+        properties = DialogProperties(dismissOnBackPress = !mesgul, dismissOnClickOutside = !mesgul),
+    ) {
+        Surface(shape = RoundedCornerShape(28.dp), color = renkler.surfaceContainerHigh) {
+            Column(
+                Modifier.widthIn(min = 280.dp).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (d) {
+                    is YazdirmaDurumu.Hazirlaniyor -> {
+                        Text("Sayfalar hazırlanıyor", style = MaterialTheme.typography.titleLarge)
+                        LinearProgressIndicator(
+                            progress = { if (d.toplam > 0) d.sayfa.toFloat() / d.toplam else 0f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(if (d.sayfa > 0) "${d.sayfa} / ${d.toplam}" else " ", color = renkler.onSurfaceVariant)
+                    }
+                    is YazdirmaDurumu.Gonderiliyor -> {
+                        Text("Yazıcıya gönderiliyor", style = MaterialTheme.typography.titleLarge)
+                        LinearProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text("%${d.yuzde}", color = renkler.onSurfaceVariant)
+                    }
+                    is YazdirmaDurumu.Basarili -> {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Yesil, modifier = Modifier.size(64.dp))
+                        Text("Yazıcıya gönderildi", style = MaterialTheme.typography.titleLarge)
+                        Text("${d.sayfaSayisi} sayfa", color = renkler.onSurfaceVariant)
+                        Button(onClick = {
+                            if (model.paylasimdan) activity.finish() else model.yazdirmaDurumunuKapat()
+                        }) { Text("Tamam") }
+                    }
+                    is YazdirmaDurumu.Hata -> {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = renkler.error, modifier = Modifier.size(48.dp))
+                        Text("Yazdırılamadı", style = MaterialTheme.typography.titleLarge)
+                        Text(d.mesaj, textAlign = TextAlign.Center, color = renkler.onSurfaceVariant)
+                        Button(onClick = {
+                            model.yazdirmaDurumunuKapat()
+                            model.yazdir()
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Tekrar dene") }
+                        if (d.yedekOner) {
+                            OutlinedButton(onClick = {
+                                model.yazdirmaDurumunuKapat()
+                                model.sistemleYazdir(activity)
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Telefonun yazdırma ekranıyla") }
+                        }
+                        TextButton(onClick = { model.yazdirmaDurumunuKapat() }) { Text("Kapat") }
+                    }
+                    YazdirmaDurumu.Bos -> Unit
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Yazıcı seçimi
+
+@Composable
+private fun YaziciEkrani(model: AnaModel, geri: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    var adres by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { if (model.bulunanlar.isEmpty()) model.yaziciAra() }
+    Scaffold(
+        containerColor = renkler.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = geri) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                },
+                title = { Text("Yazıcı") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = renkler.background),
+            )
+        },
+    ) { ic ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(ic),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { YaziciKarti(model, null) }
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ağdaki yazıcılar", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    if (model.araniyor) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        TextButton(onClick = { model.yaziciAra() }) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Yeniden ara")
+                        }
+                    }
+                }
+            }
+            items(model.bulunanlar, key = { it.anahtar }) { b ->
+                val secili = model.yazici?.let { b.ayni(it) } == true
+                Card(
+                    onClick = { model.yaziciSec(b) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (secili) renkler.primaryContainer else renkler.surfaceContainerLow,
+                    ),
+                ) {
+                    ListItem(
+                        headlineContent = { Text(b.model ?: b.ad) },
+                        supportingContent = { Text(b.host) },
+                        leadingContent = { Icon(painterResource(R.drawable.ic_yazici), contentDescription = null) },
+                        trailingContent = {
+                            if (secili) Icon(Icons.Filled.Check, contentDescription = "Seçili", tint = renkler.primary)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                }
+            }
+            if (!model.araniyor && model.bulunanlar.isEmpty()) {
+                item {
+                    Text(
+                        "Yazıcı bulunamadı. Telefon ile yazıcı aynı Wi-Fi ağında olmalı.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = renkler.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("IP adresiyle ekle", style = MaterialTheme.typography.titleSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = adres,
+                            onValueChange = { adres = it },
+                            placeholder = { Text("192.168.1.50") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { model.yaziciElleEkle(adres) }, enabled = adres.isNotBlank()) { Text("Ekle") }
+                    }
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { model.testSayfasi() },
+                    enabled = model.yazici != null,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                ) { Text("Deneme sayfası yazdır") }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Ayarlar
+
+@Composable
+private fun AyarlarEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    Scaffold(
+        containerColor = renkler.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = geri) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                },
+                title = { Text("Ayarlar") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = renkler.background),
+            )
+        },
+    ) { ic ->
+        Column(
+            Modifier.fillMaxSize().padding(ic).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Bolum("Yazıcı") {
+                YaziciKarti(model) { model.git(Ekran.Yazici) }
+            }
+            Bolum("Varsayılan renk") {
+                Secenekler(listOf("Siyah-beyaz", "Renkli"), if (model.renkli) 1 else 0, Modifier.fillMaxWidth()) {
+                    model.varsayilanRenk(it == 1)
+                }
+            }
+            Bolum("Yatay sayfanın üst kenarı") {
+                Secenekler(listOf("Sola", "Sağa"), if (model.yatayYon == YatayYon.SAGA) 1 else 0, Modifier.fillMaxWidth()) {
+                    model.yatayYonDegistir(if (it == 1) YatayYon.SAGA else YatayYon.SOLA)
+                }
+            }
+            Bolum("Kenar boşluğu") {
+                val secenek = listOf(3f, 5f, 10f)
+                Secenekler(
+                    secenek.map { "${it.toInt()} mm" },
+                    secenek.indexOf(model.kenarMm).coerceAtLeast(0),
+                    Modifier.fillMaxWidth(),
+                ) { model.kenarDegistir(secenek[it]) }
+            }
+            Bolum("Uygulama") {
+                GuncellemeSeridi(model, activity)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sürüm ${BuildConfig.VERSION_NAME}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    if (model.guncelleme == null) {
+                        OutlinedButton(onClick = { model.guncellemeDenetle(sessiz = false) }) { Text("Güncellemeye bak") }
+                    }
+                }
+            }
+        }
+    }
+}

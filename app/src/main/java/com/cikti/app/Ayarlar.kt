@@ -1,0 +1,55 @@
+package com.cikti.app
+
+import android.content.Context
+import com.cikti.app.belge.YatayYon
+
+data class KayitliYazici(
+    val ad: String,
+    val host: String,
+    val port: Int,
+    val yol: String,
+    val model: String?,
+    val uuid: String?,
+) {
+    val gorunenAd: String get() = model?.takeIf { it.isNotBlank() } ?: ad
+}
+
+class Ayarlar(context: Context) {
+    private val p = context.getSharedPreferences("ayarlar", Context.MODE_PRIVATE)
+
+    var yazici: KayitliYazici?
+        get() {
+            val host = p.getString("y_host", null) ?: return null
+            return KayitliYazici(
+                ad = p.getString("y_ad", null) ?: host,
+                host = host,
+                port = p.getInt("y_port", 631),
+                yol = p.getString("y_yol", null) ?: "ipp/print",
+                model = p.getString("y_model", null),
+                uuid = p.getString("y_uuid", null),
+            )
+        }
+        set(v) {
+            val e = p.edit()
+            if (v == null) {
+                listOf("y_ad", "y_host", "y_port", "y_yol", "y_model", "y_uuid").forEach { e.remove(it) }
+            } else {
+                e.putString("y_ad", v.ad).putString("y_host", v.host).putInt("y_port", v.port)
+                    .putString("y_yol", v.yol).putString("y_model", v.model).putString("y_uuid", v.uuid)
+            }
+            e.apply()
+        }
+
+    var renkli: Boolean
+        get() = p.getBoolean("renkli", false)
+        set(v) = p.edit().putBoolean("renkli", v).apply()
+
+    var yatayYon: YatayYon
+        get() = if (p.getString("yon", "sol") == "sag") YatayYon.SAGA else YatayYon.SOLA
+        set(v) = p.edit().putString("yon", if (v == YatayYon.SAGA) "sag" else "sol").apply()
+
+    /** Kâğıt kenarında bırakılan boşluk (mm). */
+    var kenarMm: Float
+        get() = p.getFloat("kenar", 5f)
+        set(v) = p.edit().putFloat("kenar", v).apply()
+}
