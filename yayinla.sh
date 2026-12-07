@@ -22,7 +22,7 @@ KOD=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
 ESKI_KOD=$(python3 -c 'import json;print(json.load(open("guncelleme.json"))["kod"])' 2>/dev/null || echo 0)
 [ "$KOD" -gt "$ESKI_KOD" ] || { echo "versionCode ($KOD) yayındakinden ($ESKI_KOD) büyük olmalı"; exit 1; }
 
-./gradlew --no-daemon -q testDebugUnitTest assembleRelease
+./gradlew --no-daemon -q clean testDebugUnitTest assembleRelease
 
 APK=app/build/outputs/apk/release/app-release.apk
 SERTIFIKA=$("$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -1)
