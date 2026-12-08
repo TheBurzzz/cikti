@@ -147,7 +147,7 @@ fun YolKarti(model: AnaModel, tikla: () -> Unit) {
     if (model.bilgisayarEslesti) BilgisayarKarti(model, tikla) else YaziciKarti(model, tikla)
 }
 
-/** Eşleşmiş iş bilgisayarı (Çıktı Alıcı) ve durumu. [tikla] null ise tıklanamaz. */
+/** Eşleşmiş iş bilgisayarı (bilgisayardaki Çıktı) ve durumu. [tikla] null ise tıklanamaz. */
 @Composable
 fun BilgisayarKarti(model: AnaModel, tikla: (() -> Unit)?) {
     val renkler = MaterialTheme.colorScheme
@@ -214,7 +214,7 @@ fun BilgisayarDurumYazisi(d: BilgisayarDurumu, ayrinti: Boolean = false) {
         }
         if (ayrinti && d == BilgisayarDurumu.CevapYok) {
             Text(
-                "Bilgisayar kapalı ya da Çıktı Alıcı çalışmıyor",
+                "Bilgisayar kapalı ya da Çıktı açık değil",
                 style = MaterialTheme.typography.labelSmall,
                 color = renkler.onSurfaceVariant,
             )

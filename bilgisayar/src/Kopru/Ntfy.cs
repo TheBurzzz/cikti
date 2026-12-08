@@ -4,7 +4,7 @@ using System.IO;
 using System.Net;
 using System.Text;
 
-namespace CiktiAlici.Kopru
+namespace Cikti.Kopru
 {
     /// <summary>
     /// ntfy.sh ile konuşur: konuyu akış olarak dinler, ek indirir, mesaj gönderir.

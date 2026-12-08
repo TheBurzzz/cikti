@@ -461,7 +461,7 @@ private fun YaziciEkrani(model: AnaModel, activity: ComponentActivity, geri: () 
                     Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                "Wi-Fi gerekmez. Bilgisayarda Çıktı Alıcı açık olmalı.",
+                                "Wi-Fi gerekmez. Bilgisayarda Çıktı açık olmalı.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = renkler.onSurfaceVariant,
                             )

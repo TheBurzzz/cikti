@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Threading;
-using CiktiAlici.Kopru;
+using Cikti.Kopru;
 
-namespace CiktiAlici
+namespace Cikti
 {
     internal interface IYazici
     {
@@ -53,6 +53,9 @@ namespace CiktiAlici
         // Yalnız dinleyici iş parçacığında kullanılır.
         readonly Dictionary<string, Toplanan> toplananlar = new Dictionary<string, Toplanan>();
         long sunucuFarki;
+        volatile int toplanan;
+        long sonParca; // ticks
+        volatile bool yazdiriliyor;
         volatile bool calis;
         volatile bool yenidenBaglan;
         Thread dinleyici, isci;
@@ -251,7 +254,9 @@ namespace CiktiAlici
             var eskiler = new List<string>();
             foreach (var kv in toplananlar) if ((DateTime.UtcNow - kv.Value.Son).TotalMinutes > 10) eskiler.Add(kv.Key);
             foreach (string k in eskiler) toplananlar.Remove(k);
+            toplanan = toplananlar.Count;
 
+            Interlocked.Exchange(ref sonParca, DateTime.UtcNow.Ticks);
             Toplanan t;
             if (!toplananlar.TryGetValue(no, out t) || t.Dilimler.Length != toplam)
             {
@@ -264,8 +269,10 @@ namespace CiktiAlici
                 t.Dilimler[sira] = p.Parcalar[0];
                 t.Gelen++;
             }
+            toplanan = toplananlar.Count;
             if (t.Gelen < toplam) return null;
             toplananlar.Remove(no);
+            toplanan = toplananlar.Count;
 
             int uzunluk = 0;
             foreach (byte[] d in t.Dilimler) uzunluk += d.Length;
@@ -313,17 +320,30 @@ namespace CiktiAlici
                         continue;
                     }
                     kuyruk.Dequeue();
+                    yazdiriliyor = true;
                     if (iptaller.ContainsKey(b.No))
                     {
                         iptaller.Remove(b.No);
                         Kayit.Yaz("İptal edilen iş atlandı: " + Json.Metin(b.Paket.Baslik, "ad"));
+                        yazdiriliyor = false;
                         continue;
                     }
                     var eskiler = new List<string>();
                     foreach (var kv in iptaller) if ((DateTime.UtcNow - kv.Value).TotalMinutes > 30) eskiler.Add(kv.Key);
                     foreach (string k in eskiler) iptaller.Remove(k);
                 }
-                Yazdir(b);
+                try { Yazdir(b); }
+                finally { yazdiriliyor = false; }
+            }
+        }
+
+        /// <summary>Kuyrukta, yazdırılmakta ya da parçaları gelmekte olan bir iş varsa true (o sırada güncellenmez).</summary>
+        public bool Mesgul
+        {
+            get
+            {
+                bool parcaGeliyor = toplanan > 0 && (DateTime.UtcNow.Ticks - Interlocked.Read(ref sonParca)) < TimeSpan.TicksPerMinute * 10;
+                lock (kilit) return kuyruk.Count > 0 || yazdiriliyor || parcaGeliyor;
             }
         }
 

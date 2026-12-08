@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using Net.Codecrete.QrCodeGenerator;
 
-namespace CiktiAlici
+namespace Cikti
 {
     /// <summary>Durum, yazıcı seçimi, telefon eşleştirme (QR) ve son işler.</summary>
     internal sealed class AnaPencere : Form
@@ -50,7 +50,7 @@ namespace CiktiAlici
             SuspendLayout();
             AutoScaleMode = AutoScaleMode.None;
             o = DeviceDpi / 96f;
-            Text = "Çıktı Alıcı";
+            Text = Program.Ad;
             Icon = Tema.Simge;
             BackColor = Tema.Arka;
             Font = Tema.Yazi(9.5f);
@@ -60,7 +60,7 @@ namespace CiktiAlici
             ShowInTaskbar = true;
 
             Ekle(this, logo, 20, 18, 46, 46);
-            Etiket(this, baslik, "Çıktı Alıcı", Tema.Yari(15f), Tema.YaziRengi, 76, 14);
+            Etiket(this, baslik, Program.Ad, Tema.Yari(15f), Tema.YaziRengi, 76, 14);
             Etiket(this, altBaslik, "Telefondan gelen işleri yazıcıya gönderir", Tema.Yazi(9f), Tema.Soluk, 78, 45);
 
             Controls.Add(durumKart);
@@ -112,7 +112,7 @@ namespace CiktiAlici
             guncelleButon.ForeColor = Color.White;
             guncelleButon.Cursor = Cursors.Hand;
             Ekle(this, guncelleButon, 0, 0, 160, 32);
-            guncelleButon.Click += delegate { baglam.Guncelle(); };
+            guncelleButon.Click += delegate { baglam.Guncelle(false); };
 
             ClientSize = new Size(P(440), P(700));
             ResumeLayout(false);
@@ -170,7 +170,7 @@ namespace CiktiAlici
         {
             if (baglam.Ayar.Eslesti &&
                 MessageBox.Show(this, "Yeni kod oluşturulursa telefonun yeniden eşleştirilmesi gerekir. Devam edilsin mi?",
-                    "Çıktı Alıcı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    Program.Ad, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             baglam.YeniAnahtar();
             qrAcik = true;
             Yenile();

@@ -4,11 +4,14 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CiktiAlici
+namespace Cikti
 {
     internal static class Program
     {
-        public const string Surum = "1.0.0";
+        public const string Surum = "1.1.0";
+        public const string Ad = "Çıktı";
+
+        /// <summary>1.0.0 ("Çıktı Alıcı") ile aynı ad: eski ve yeni sürüm aynı anda çalışamasın (işler iki kez basılmasın).</summary>
         public const string TekKopyaAdi = "Local\\CiktiAlici_Tek";
 
         [STAThread]
@@ -23,16 +26,17 @@ namespace CiktiAlici
 
             try
             {
+                bool sessiz = args.Length > 1 && args[args.Length - 1].Trim().ToLowerInvariant() == "sessiz";
                 if (komut == "guncelle")
                 {
                     int pid;
                     int.TryParse(args.Length > 1 ? args[1] : "0", out pid);
-                    return Guncelleme.Uygula(pid);
+                    return Guncelleme.Uygula(pid, sessiz);
                 }
                 if (komut == "kaldir")
                 {
                     Kurulum.Kaldir();
-                    MessageBox.Show("Çıktı Alıcı kaldırıldı.", "Çıktı Alıcı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(Ad + " kaldırıldı.", Ad, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
 
@@ -48,14 +52,21 @@ namespace CiktiAlici
                 bool ilk;
                 using (var tek = new Mutex(true, TekKopyaAdi, out ilk))
                 {
+                    if (!ilk && (komut == "guncellendi" || komut == "kuruldu"))
+                    {
+                        // Eski kopya kapanmak üzere olabilir: açılmadan önce biraz bekle.
+                        try { ilk = tek.WaitOne(15000); }
+                        catch (AbandonedMutexException) { ilk = true; }
+                    }
                     if (!ilk)
                     {
                         Ipc.Gonder("goster");
                         return 0;
                     }
                     Kurulum.OtomatikBaslat();
-                    if (komut == "guncellendi") Guncelleme.SonraTemizle();
-                    Application.Run(new Baglam(komut == "arkaplan"));
+                    Guncelleme.SonraTemizle();
+                    bool guncellendi = komut == "guncellendi";
+                    Application.Run(new Baglam(komut == "arkaplan" || (guncellendi && sessiz), guncellendi));
                 }
                 return 0;
             }
@@ -74,7 +85,7 @@ namespace CiktiAlici
             if (Interlocked.Exchange(ref hataAcik, 1) == 1) return;
             try
             {
-                MessageBox.Show("Beklenmedik bir hata oldu:\n\n" + (ex != null ? ex.Message : "?") + "\n\nAyrıntı: " + Kayit.Dosya, "Çıktı Alıcı", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Beklenmedik bir hata oldu:\n\n" + (ex != null ? ex.Message : "?") + "\n\nAyrıntı: " + Kayit.Dosya, Ad, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { }
             finally

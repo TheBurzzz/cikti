@@ -22,14 +22,14 @@ Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaş�
 
 ## Wi-Fi olmadan: iş bilgisayarı üzerinden
 
-Telefon yazıcının Wi-Fi ağında değilse (mobil veri, başka telefonun interneti) iş, yazıcının bağlı olduğu bilgisayardaki **Çıktı Alıcı** programıyla yazdırılır. Telefon ile bilgisayar internet üzerinden, şifreli konuşur.
+Telefon yazıcının Wi-Fi ağında değilse (mobil veri, başka telefonun interneti) iş, yazıcının bağlı olduğu bilgisayardaki **Çıktı** programıyla yazdırılır. Telefon ile bilgisayar internet üzerinden, şifreli konuşur.
 
-1. Bilgisayarda [`bilgisayar/CiktiAlici.exe`](bilgisayar/CiktiAlici.exe)'yi indir ve aç. Windows "bilgisayarınız korundu" derse **Ek bilgi → Yine de çalıştır**.
+1. Bilgisayarda [`bilgisayar/Cikti.exe`](bilgisayar/Cikti.exe)'yi indir ve aç. Windows "bilgisayarınız korundu" derse **Ek bilgi → Yine de çalıştır**.
    Program kendini kurar, Windows açılınca kendiliğinden başlar ve saatin yanındaki simgelerde durur.
 2. Programda yazıcı olarak Epson L3260'ın seçili olduğuna bak.
 3. Telefonda Çıktı → **Yazıcı** → **Bilgisayarla eşleştir**'e dokun ve programdaki QR kodu okut.
 
-Bundan sonra **Yazdır**'a basınca telefon yazıcının Wi-Fi'ındaysa doğrudan, değilse bilgisayar üzerinden yazdırır. Bilgisayar açık ve internete bağlı olmalı. Program yeni sürümünü bu depodan kendisi indirir.
+Bundan sonra **Yazdır**'a basınca telefon yazıcının Wi-Fi'ındaysa doğrudan, değilse bilgisayar üzerinden yazdırır. Bilgisayar açık ve internete bağlı olmalı. Bilgisayardaki Çıktı yeni sürümünü bu depodan kendisi indirip kurar (o sırada iş yoksa).
 
 ## Güncelleme
 

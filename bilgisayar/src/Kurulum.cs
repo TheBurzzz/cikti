@@ -4,28 +4,51 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace CiktiAlici
+namespace Cikti
 {
     /// <summary>
-    /// Kullanıcıya özel kurulum (yönetici izni gerekmez): %LOCALAPPDATA%\Programs\CiktiAlici\CiktiAlici.exe,
+    /// Kullanıcıya özel kurulum (yönetici izni gerekmez): %LOCALAPPDATA%\Programs\Cikti\Cikti.exe,
     /// Başlat menüsü ve masaüstü kısayolu, Windows açılınca arka planda başlama.
+    /// 1.0.0'ın adı "Çıktı Alıcı" idi (Programs\CiktiAlici, "Çıktı Alıcı" kısayolları, "CiktiAlici" başlatma kaydı):
+    /// bunlar yenisine taşınır. Ayarlar (eşleştirme) <see cref="Ayarlar"/> içinde taşınır.
     /// </summary>
     internal static class Kurulum
     {
         const string CalistirAnahtari = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string DegerAdi = "CiktiAlici";
-        const string KisayolAdi = "Çıktı Alıcı.lnk";
+        const string DegerAdi = "Cikti";
+        const string KisayolAdi = "Çıktı.lnk";
+        const string EskiDegerAdi = "CiktiAlici";
+        const string EskiKisayolAdi = "Çıktı Alıcı.lnk";
 
-        public static string Klasor
+        static string Programlar
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "CiktiAlici"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"); }
         }
 
-        public static string HedefExe { get { return Path.Combine(Klasor, "CiktiAlici.exe"); } }
+        public static string Klasor { get { return Path.Combine(Programlar, "Cikti"); } }
 
-        /// <summary>İndirilen exe'yi yerine koyar. Açık eski sürüm varsa önce kapatır.</summary>
+        public static string HedefExe { get { return Path.Combine(Klasor, "Cikti.exe"); } }
+
+        static string EskiKlasor { get { return Path.Combine(Programlar, "CiktiAlici"); } }
+
+        public static string EskiExe { get { return Path.Combine(EskiKlasor, "CiktiAlici.exe"); } }
+
+        static string[] KisayolKlasorleri
+        {
+            get
+            {
+                return new[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                };
+            }
+        }
+
+        /// <summary>İndirilen exe'yi yerine koyar. Açık olan (eski adlı olan dahil) program varsa önce kapatır.</summary>
         public static void Kur(string kaynakExe)
         {
             Directory.CreateDirectory(Klasor);
@@ -33,40 +56,58 @@ namespace CiktiAlici
             YeriniAl(kaynakExe, HedefExe);
             Yerel.IsaretiKaldir(HedefExe);
             OtomatikBaslat();
+            foreach (string k in KisayolKlasorleri)
+            {
+                try { Kisayol(Path.Combine(k, KisayolAdi)); }
+                catch (Exception ex) { Kayit.Yaz("Kısayol oluşturulamadı: " + ex.Message); }
+            }
+            EskiyiTemizle();
+            Kayit.Yaz("Kuruldu: " + Program.Surum + " → " + HedefExe);
+        }
+
+        static bool AcikMi()
+        {
             try
             {
-                Kisayol(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), KisayolAdi));
-                Kisayol(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), KisayolAdi));
+                using (Mutex.OpenExisting(Program.TekKopyaAdi)) return true;
             }
-            catch (Exception ex)
-            {
-                Kayit.Yaz("Kısayol oluşturulamadı: " + ex.Message);
-            }
-            Kayit.Yaz("Kuruldu: " + Program.Surum + " → " + HedefExe);
+            catch { return false; }
         }
 
         static void AcikOlaniKapat()
         {
-            bool acik;
-            try
-            {
-                using (Mutex m = Mutex.OpenExisting(Program.TekKopyaAdi)) acik = true;
-            }
-            catch { acik = false; }
-            if (!acik) return;
+            if (!AcikMi()) return;
             Ipc.Gonder("cik");
             for (int i = 0; i < 50; i++)
             {
                 Thread.Sleep(100);
-                try { using (Mutex m = Mutex.OpenExisting(Program.TekKopyaAdi)) { } }
-                catch { return; }
+                if (!AcikMi()) return;
+            }
+            // Komutu almadıysa zorla kapat (iki kopya aynı anda çalışırsa işler iki kez basılır).
+            int ben = Process.GetCurrentProcess().Id;
+            foreach (string ad in new[] { "Cikti", "CiktiAlici" })
+            {
+                foreach (Process p in Process.GetProcessesByName(ad))
+                {
+                    using (p)
+                    {
+                        if (p.Id == ben) continue;
+                        try
+                        {
+                            p.Kill();
+                            p.WaitForExit(3000);
+                            Kayit.Yaz("Açık program kapatıldı: " + ad);
+                        }
+                        catch { }
+                    }
+                }
             }
         }
 
         /// <summary>Hedefi kaynakla değiştirir; hedef hâlâ kullanımdaysa adını değiştirip yenisini koyar.</summary>
         public static void YeriniAl(string kaynak, string hedef)
         {
-            if (string.Equals(Path.GetFullPath(kaynak), Path.GetFullPath(hedef), StringComparison.OrdinalIgnoreCase)) return;
+            if (AyniYol(kaynak, hedef)) return;
             Exception son = null;
             for (int i = 0; i < 10; i++)
             {
@@ -94,6 +135,11 @@ namespace CiktiAlici
             }
         }
 
+        static bool AyniYol(string a, string b)
+        {
+            return string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+
         public static void OtomatikBaslat()
         {
             try
@@ -104,6 +150,50 @@ namespace CiktiAlici
             catch (Exception ex)
             {
                 Kayit.Yaz("Otomatik başlatma ayarlanamadı: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Eski adlı ("Çıktı Alıcı") kurulumdan kalanları kaldırır: başlatma kaydı, kısayollar (yerlerine yenisi konur)
+        /// ve program klasörü. Her açılışta çağrılabilir; yapacak bir şey yoksa hiçbir şey yapmaz.
+        /// </summary>
+        public static void EskiyiTemizle()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(CalistirAnahtari, true))
+                    if (k != null && k.GetValue(EskiDegerAdi) != null) k.DeleteValue(EskiDegerAdi, false);
+            }
+            catch (Exception ex)
+            {
+                Kayit.Yaz("Eski başlatma kaydı silinemedi: " + ex.Message);
+            }
+            foreach (string k in KisayolKlasorleri)
+            {
+                string eski = Path.Combine(k, EskiKisayolAdi);
+                try
+                {
+                    if (!File.Exists(eski)) continue;
+                    File.Delete(eski);
+                    Kisayol(Path.Combine(k, KisayolAdi));
+                    Kayit.Yaz("Kısayol yenilendi: " + Path.Combine(k, KisayolAdi));
+                }
+                catch (Exception ex)
+                {
+                    Kayit.Yaz("Eski kısayol değiştirilemedi: " + ex.Message);
+                }
+            }
+            try
+            {
+                if (Directory.Exists(EskiKlasor) && !AyniYol(EskiKlasor, Path.GetDirectoryName(Application.ExecutablePath)))
+                {
+                    Directory.Delete(EskiKlasor, true);
+                    Kayit.Yaz("Eski program klasörü silindi.");
+                }
+            }
+            catch (Exception ex)
+            {
+                Kayit.Yaz("Eski program klasörü silinemedi: " + ex.Message);
             }
         }
 
@@ -136,21 +226,28 @@ namespace CiktiAlici
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(CalistirAnahtari, true))
-                    if (k != null) k.DeleteValue(DegerAdi, false);
+                {
+                    if (k != null)
+                    {
+                        k.DeleteValue(DegerAdi, false);
+                        k.DeleteValue(EskiDegerAdi, false);
+                    }
+                }
             }
             catch { }
-            foreach (string yol in new[]
+            foreach (string k in KisayolKlasorleri)
             {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), KisayolAdi),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), KisayolAdi),
-            })
-            {
-                try { if (File.Exists(yol)) File.Delete(yol); } catch { }
+                foreach (string ad in new[] { KisayolAdi, EskiKisayolAdi })
+                {
+                    string yol = Path.Combine(k, ad);
+                    try { if (File.Exists(yol)) File.Delete(yol); } catch { }
+                }
             }
             // Çalışan exe kendini silemez: kapandıktan sonra komut satırı silsin.
             try
             {
-                Process.Start(new ProcessStartInfo("cmd.exe", "/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"" + Klasor + "\"")
+                Process.Start(new ProcessStartInfo("cmd.exe",
+                    "/c ping 127.0.0.1 -n 3 > nul & rmdir /s /q \"" + Klasor + "\" & rmdir /s /q \"" + EskiKlasor + "\"")
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false,

@@ -1,2 +1,1 @@
-Telefon yazıcının Wi-Fi'ında değilken iş bilgisayarı üzerinden yazdırma (Çıktı Alıcı)
-Yazıcı ekranında Bilgisayarla eşleştir: bilgisayardaki QR kodu okut
+Bilgisayardaki programın adı artık o da Çıktı

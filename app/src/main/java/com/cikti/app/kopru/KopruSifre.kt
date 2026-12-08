@@ -12,7 +12,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Telefon ile iş bilgisayarındaki Çıktı Alıcı arasındaki şifreli kanal (ntfy.sh üzerinden).
+ * Telefon ile iş bilgisayarındaki Çıktı arasındaki şifreli kanal (ntfy.sh üzerinden).
  * Eşleştirmede QR ile gelen 32 baytlık gizli anahtardan HMAC-SHA256 ile türetilir:
  * konu ("cikti-konu"), AES-256 anahtarı ("cikti-sifre"), doğrulama anahtarı ("cikti-dogrulama").
  * Bilgisayardaki bilgisayar/src/Kopru/Sifre.cs ile birebir aynı olmalı.

@@ -17,8 +17,12 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   yazıcı bulma (`YaziciBulucu`, NSD `_ipp._tcp`), iş akışı (`Yazdirici`), telefonun yazdırma ekranı yedeği (`SistemYazdirma`).
 - `kopru/` + `yazici/BilgisayarYolu.kt`: iş bilgisayarı yolu (telefon yazıcının Wi-Fi'ında değilken). `Yazdirici`
   bilgisayar eşleşmişse ve telefon yazıcının alt ağında değilse (ya da yazıcıya ulaşılamazsa) bu yolu seçer.
-- `bilgisayar/`: Windows programı **Çıktı Alıcı** (C#, .NET Framework 4.8, WinForms, C# 7.3). `src/Kopru/*` telefondaki
-  `kopru/` ile aynı kuralları kullanır; birini değiştirirsen ötekini de değiştir.
+- `bilgisayar/`: Windows programı, adı telefondaki gibi **Çıktı** (`Cikti.exe`; C#, .NET Framework 4.8, WinForms, C# 7.3).
+  `src/Kopru/*` telefondaki `kopru/` ile aynı kuralları kullanır; birini değiştirirsen ötekini de değiştir.
+  1.0.0'ın adı "Çıktı Alıcı" idi (`CiktiAlici.exe`, `%LOCALAPPDATA%\Programs\CiktiAlici`, `%APPDATA%\CiktiAlici`):
+  1.1.0 kurulumu, ayarları (eşleştirme) ve kısayolları yeni adlara taşır. Tek kopya ve komut olayının adları
+  (`Local\CiktiAlici_*`) bilerek değişmedi. `bilgisayar/CiktiAlici.exe`, 1.0.0'ın güncelleyicisi o adresten
+  indirdiği için `Cikti.exe`'nin kopyası olarak durur. Program iş yokken kendiliğinden güncellenir (2 saatte bir bakar).
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.
 - `ui/`: Compose ekranları. Durum `AnaModel`'de.
 

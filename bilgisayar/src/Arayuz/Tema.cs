@@ -3,7 +3,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace CiktiAlici
+namespace Cikti
 {
     /// <summary>Renkler, yazı tipleri ve çizim yardımcıları. Çıktı'nın rengi turuncu (telefondaki uygulamayla aynı).</summary>
     internal static class Tema

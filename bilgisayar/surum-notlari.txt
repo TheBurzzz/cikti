@@ -1,1 +1,2 @@
-İlk sürüm
+Adı artık telefondaki gibi Çıktı
+Yeni sürümler kendiliğinden kurulur (o sırada iş yoksa)

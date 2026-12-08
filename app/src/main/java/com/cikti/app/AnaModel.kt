@@ -129,7 +129,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     var araniyor by mutableStateOf(false)
         private set
 
-    // İş bilgisayarı (Çıktı Alıcı)
+    // İş bilgisayarı (bilgisayardaki Çıktı)
     var bilgisayarDurumu by mutableStateOf<BilgisayarDurumu>(
         if (ayarlar.bilgisayar != null) BilgisayarDurumu.Bilinmiyor else BilgisayarDurumu.Eslesmedi,
     )
@@ -347,7 +347,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         }
     }
 
-    /** Bilgisayardaki Çıktı Alıcı penceresindeki QR kodu Google'ın kod okuyucusuyla okutur. */
+    /** Bilgisayardaki Çıktı penceresindeki QR kodu Google'ın kod okuyucusuyla okutur. */
     fun bilgisayarEslestir(activity: Activity) {
         val secenek = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         val tarayici = GmsBarcodeScanning.getClient(activity, secenek)
@@ -370,7 +370,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
             .addOnSuccessListener { kod ->
                 val a = Anahtarlar.qrdanOku(kod.rawValue)
                 if (a == null) {
-                    Toast.makeText(app, "Bu, Çıktı Alıcı'nın kodu değil", Toast.LENGTH_LONG).show()
+                    Toast.makeText(app, "Bu, bilgisayardaki Çıktı'nın kodu değil", Toast.LENGTH_LONG).show()
                     return@addOnSuccessListener
                 }
                 ayarlar.bilgisayar = a

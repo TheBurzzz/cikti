@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Printing;
 using System.IO;
 
-namespace CiktiAlici
+namespace Cikti
 {
     /// <summary>
     /// Telefondan gelen sayfaları Windows yazıcısına basar. Sayfalar telefonda zaten dikey A4'e

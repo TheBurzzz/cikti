@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
-using CiktiAlici.Kopru;
+using Cikti.Kopru;
 
-namespace CiktiAlici
+namespace Cikti
 {
     /// <summary>
     /// Kullanım:
@@ -122,7 +122,7 @@ namespace CiktiAlici
             var a = new Anahtarlar(Taban64Url.Coz(gizliB64));
             string son = "";
             var yazici = new SahteYazici(klasor);
-            var alici = new Alici(new Ntfy("CiktiAlici-deneme", sunucu), delegate { return a; }, delegate { return yazici; },
+            var alici = new Alici(new Ntfy("Cikti-deneme", sunucu), delegate { return a; }, delegate { return yazici; },
                 delegate { return son; }, delegate (string s) { son = s; }, "DENEME-PC", "0.0.1");
             alici.DurumDegisti += delegate { Console.WriteLine("DURUM: " + alici.DurumMetni); };
             alici.IsBitti += delegate (IsKaydi k) { Console.WriteLine("İŞ: " + k.Ad + " " + k.Durum); };

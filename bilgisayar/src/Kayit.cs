@@ -3,9 +3,9 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 
-namespace CiktiAlici
+namespace Cikti
 {
-    /// <summary>%APPDATA%\CiktiAlici\kayit.txt dosyasına iş kaydı yazar (1 MB'ı geçince eskisini saklayıp yeniden başlar).</summary>
+    /// <summary>%APPDATA%\Cikti\kayit.txt dosyasına iş kaydı yazar (1 MB'ı geçince eskisini saklayıp yeniden başlar).</summary>
     internal static class Kayit
     {
         static readonly object kilit = new object();

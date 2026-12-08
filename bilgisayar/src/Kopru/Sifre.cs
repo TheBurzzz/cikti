@@ -4,7 +4,7 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace CiktiAlici.Kopru
+namespace Cikti.Kopru
 {
     /// <summary>
     /// Telefon ile bilgisayar arasındaki şifreli kanal (ntfy.sh üzerinden).

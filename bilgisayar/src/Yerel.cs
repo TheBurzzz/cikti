@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace CiktiAlici
+namespace Cikti
 {
     internal static class Yerel
     {
@@ -17,7 +17,10 @@ namespace CiktiAlici
         }
     }
 
-    /// <summary>Program zaten açıkken gelen ikinci çalıştırma, isteğini açık olana iletir ("goster", "cik").</summary>
+    /// <summary>
+    /// Program zaten açıkken gelen ikinci çalıştırma, isteğini açık olana iletir ("goster", "cik").
+    /// Olayın adı 1.0.0 ("Çıktı Alıcı") ile aynıdır; komut onun klasörüne de yazılır ki eski sürüm de kapatılabilsin.
+    /// </summary>
     internal static class Ipc
     {
         const string OlayAdi = "Local\\CiktiAlici_Komut";
@@ -29,6 +32,8 @@ namespace CiktiAlici
             {
                 Directory.CreateDirectory(Ayarlar.Klasor);
                 File.WriteAllText(Dosya, komut);
+                if (Directory.Exists(Ayarlar.EskiKlasor))
+                    try { File.WriteAllText(Path.Combine(Ayarlar.EskiKlasor, "komut.txt"), komut); } catch { }
                 using (EventWaitHandle e = EventWaitHandle.OpenExisting(OlayAdi)) e.Set();
                 return true;
             }
@@ -41,6 +46,7 @@ namespace CiktiAlici
 
         public static void Dinle(Action<string> isle)
         {
+            try { File.Delete(Dosya); } catch { } // önceki çalıştırmadan kalan komut okunmasın
             var olay = new EventWaitHandle(false, EventResetMode.AutoReset, OlayAdi);
             var t = new Thread(delegate ()
             {
@@ -48,7 +54,12 @@ namespace CiktiAlici
                 {
                     olay.WaitOne();
                     string k = "";
-                    try { k = File.ReadAllText(Dosya).Trim(); } catch { }
+                    try
+                    {
+                        k = File.ReadAllText(Dosya).Trim();
+                        File.Delete(Dosya); // eski bir komut sonradan yeniden okunmasın
+                    }
+                    catch { }
                     try { isle(k); } catch { }
                 }
             });

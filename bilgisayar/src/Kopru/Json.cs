@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace CiktiAlici.Kopru
+namespace Cikti.Kopru
 {
     /// <summary>Küçük JSON okuyucu/yazıcı (nesne, dizi, metin, sayı, true/false/null).
     /// Nesneler Dictionary&lt;string, object&gt;, diziler List&lt;object&gt;, sayılar double olur.</summary>

@@ -15,7 +15,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
- * İşi iş bilgisayarındaki Çıktı Alıcı'ya şifreli olarak internetten (ntfy.sh) gönderir.
+ * İşi iş bilgisayarındaki Çıktı'ya şifreli olarak internetten (ntfy.sh) gönderir.
  * Sayfalar burada dikey A4'e oturtulup (yatay olanlar döndürülüp) JPEG olarak gider (siyah-beyazda gri);
  * bilgisayar onları olduğu gibi kâğıda basar. Telefonun yazıcının Wi-Fi'ına bağlı olması gerekmez.
  */
@@ -58,7 +58,7 @@ class BilgisayarYolu(private val context: Context, private val ayarlar: Ayarlar)
                 when {
                     c == null -> {
                         runCatching { kanal.iptal(no) }
-                        Yazdirici.Sonuc.Hata("Bilgisayar cevap vermedi. Bilgisayar açık mı, Çıktı Alıcı çalışıyor mu? İş iptal edildi.", false)
+                        Yazdirici.Sonuc.Hata("Bilgisayar cevap vermedi. Bilgisayar ve oradaki Çıktı açık mı? İş iptal edildi.", false)
                     }
                     c.durum == "yazdirildi" -> {
                         if (c.bilgisayar.isNotBlank()) ayarlar.bilgisayarAdi = c.bilgisayar

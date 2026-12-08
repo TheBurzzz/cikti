@@ -6,7 +6,7 @@ import java.util.UUID
 
 /**
  * Telefon tarafı protokol: durum sorma ("yokla"), iş gönderme, iptal ve cevap bekleme.
- * Bilgisayardaki Çıktı Alıcı (Alici.cs) ile aynı kuralları kullanır. Android'e bağlı değildir.
+ * Bilgisayardaki Çıktı (bilgisayar/src/Alici.cs) ile aynı kuralları kullanır. Android'e bağlı değildir.
  *
  * İş, başlığı "tur":"is" olan bir [Paket]tir (sayfalar JPEG). ntfy'nin ek sınırı (2 MB) yüzünden
  * paketin baytları [PARCA_BOYU]'luk dilimlere bölünür; her dilim ayrı şifreli bir "parca" ekidir.

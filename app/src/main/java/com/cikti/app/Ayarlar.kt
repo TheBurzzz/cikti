@@ -49,7 +49,7 @@ class Ayarlar(context: Context) {
         get() = if (p.getString("yon", "sol") == "sag") YatayYon.SAGA else YatayYon.SOLA
         set(v) = p.edit().putString("yon", if (v == YatayYon.SAGA) "sag" else "sol").apply()
 
-    /** İş bilgisayarındaki Çıktı Alıcı ile eşleşme anahtarı (QR'dan). */
+    /** İş bilgisayarındaki Çıktı ile eşleşme anahtarı (QR'dan). */
     var bilgisayar: Anahtarlar?
         get() = Anahtarlar.qrdanOku(p.getString("pc_qr", null))
         set(v) {

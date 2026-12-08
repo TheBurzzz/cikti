@@ -1,4 +1,4 @@
-surum=1.0.0
-boyut=153088
-sha256=d7ae9408a6067058db957ba41261cfcfc4e9456216aef12e698a944a8f52e177
-notlar=İlk sürüm
+surum=1.1.0
+boyut=156160
+sha256=2e91f1f878a62924e63e969ff5d78e70292a13166cf1ac984db5eb125e4c084f
+notlar=Adı artık telefondaki gibi Çıktı · Yeni sürümler kendiliğinden kurulur (o sırada iş yoksa)

@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace CiktiAlici
+namespace Cikti
 {
     internal sealed class GuncellemeBilgisi
     {
@@ -24,7 +24,7 @@ namespace CiktiAlici
     {
         const string Depo = "https://raw.githubusercontent.com/TheBurzzz/cikti/main/bilgisayar/";
         const string SurumAdresi = Depo + "surum.txt";
-        const string ExeAdresi = Depo + "CiktiAlici.exe";
+        const string ExeAdresi = Depo + "Cikti.exe";
 
         static string Klasor { get { return Path.Combine(Ayarlar.Klasor, "guncelleme"); } }
 
@@ -37,7 +37,7 @@ namespace CiktiAlici
                 WebRequest r = base.GetWebRequest(adres);
                 r.Timeout = sure;
                 var h = r as HttpWebRequest;
-                if (h != null) { h.ReadWriteTimeout = sure; h.UserAgent = "CiktiAlici/" + Program.Surum; }
+                if (h != null) { h.ReadWriteTimeout = sure; h.UserAgent = "Cikti/" + Program.Surum; }
                 return r;
             }
         }
@@ -83,12 +83,15 @@ namespace CiktiAlici
             }
         }
 
-        /// <summary>Yeni exe'yi indirir, doğrular ve "/guncelle pid" ile başlatır; çağıran program kapanmalı.</summary>
-        public static void IndirVeBaslat(GuncellemeBilgisi b)
+        /// <summary>
+        /// Yeni exe'yi indirir, doğrular ve "/guncelle pid" ile başlatır; çağıran program kapanmalı.
+        /// [sessiz]: kendiliğinden güncelleme; yeni sürüm pencere açmadan başlar.
+        /// </summary>
+        public static void IndirVeBaslat(GuncellemeBilgisi b, bool sessiz)
         {
             Hazirla();
             Directory.CreateDirectory(Klasor);
-            string yol = Path.Combine(Klasor, "CiktiAlici-" + b.Surum + ".exe");
+            string yol = Path.Combine(Klasor, "Cikti-" + b.Surum + ".exe");
             if (File.Exists(yol)) File.Delete(yol);
             using (var w = new ZamanliIstemci(60000))
                 w.DownloadFile(ExeAdresi + "?t=" + DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), yol);
@@ -100,7 +103,7 @@ namespace CiktiAlici
             }
             Yerel.IsaretiKaldir(yol);
             Kayit.Yaz("Güncelleme indirildi: " + b.Surum);
-            Process.Start(new ProcessStartInfo(yol, "/guncelle " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(yol, "/guncelle " + Process.GetCurrentProcess().Id + (sessiz ? " sessiz" : "")) { UseShellExecute = false });
         }
 
         static string Ozet(string yol)
@@ -114,8 +117,11 @@ namespace CiktiAlici
             }
         }
 
-        /// <summary>Yeni sürüm: eski programın kapanmasını bekler, kendini yerine koyar ve programı yeniden açar.</summary>
-        public static int Uygula(int eskiPid)
+        /// <summary>
+        /// Yeni sürüm: eski programın kapanmasını bekler, kendini yerine koyar ve programı yeniden açar.
+        /// Eski adlı (1.0.0, "Çıktı Alıcı") kurulumdan geliniyorsa yeni yere taşınır.
+        /// </summary>
+        public static int Uygula(int eskiPid, bool sessiz)
         {
             try
             {
@@ -128,20 +134,35 @@ namespace CiktiAlici
                 Kurulum.YeriniAl(Path.GetFullPath(Application.ExecutablePath), Kurulum.HedefExe);
                 Yerel.IsaretiKaldir(Kurulum.HedefExe);
                 Kurulum.OtomatikBaslat();
+                Kurulum.EskiyiTemizle();
                 Kayit.Yaz("Güncellendi: " + Program.Surum);
-                Process.Start(new ProcessStartInfo(Kurulum.HedefExe, "/guncellendi") { UseShellExecute = false, WorkingDirectory = Kurulum.Klasor });
+                Process.Start(new ProcessStartInfo(Kurulum.HedefExe, "/guncellendi" + (sessiz ? " sessiz" : "")) { UseShellExecute = false, WorkingDirectory = Kurulum.Klasor });
                 return 0;
             }
             catch (Exception ex)
             {
                 Kayit.Yaz("Güncelleme uygulanamadı: " + ex);
-                MessageBox.Show("Güncelleme tamamlanamadı:\n\n" + ex.Message, "Çıktı Alıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                try { Process.Start(new ProcessStartInfo(Kurulum.HedefExe) { UseShellExecute = false, WorkingDirectory = Kurulum.Klasor }); } catch { }
+                if (!sessiz)
+                    MessageBox.Show("Güncelleme tamamlanamadı:\n\n" + ex.Message, Program.Ad, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                // Kurulu olan (yoksa eski adlı) programı yeniden aç: yazdırma durmasın.
+                string calistir = File.Exists(Kurulum.HedefExe) ? Kurulum.HedefExe : File.Exists(Kurulum.EskiExe) ? Kurulum.EskiExe : null;
+                if (calistir != null)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(calistir, sessiz ? "/arkaplan" : "")
+                        {
+                            UseShellExecute = false,
+                            WorkingDirectory = Path.GetDirectoryName(calistir),
+                        });
+                    }
+                    catch { }
+                }
                 return 1;
             }
         }
 
-        /// <summary>Güncellemeden kalan dosyaları birkaç saniye sonra siler.</summary>
+        /// <summary>Açılıştan birkaç saniye sonra güncelleme artıklarını ve eski adlı kurulumdan kalanları siler.</summary>
         public static void SonraTemizle()
         {
             var t = new Thread(delegate ()
@@ -157,8 +178,11 @@ namespace CiktiAlici
                             try { File.Delete(f); } catch { }
                 }
                 catch { }
+                Kurulum.EskiyiTemizle();
+                Ayarlar.EskiyiSil();
             });
             t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.STA); // kısayol (WScript.Shell) gerekebilir
             t.Name = "GuncellemeTemizle";
             t.Start();
         }

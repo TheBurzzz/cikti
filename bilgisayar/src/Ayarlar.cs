@@ -2,19 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using CiktiAlici.Kopru;
+using Cikti.Kopru;
 
-namespace CiktiAlici
+namespace Cikti
 {
-    /// <summary>%APPDATA%\CiktiAlici\ayarlar.txt (anahtar=değer). Eşleştirme anahtarı da burada durur.</summary>
+    /// <summary>
+    /// %APPDATA%\Cikti\ayarlar.txt (anahtar=değer). Eşleştirme anahtarı da burada durur.
+    /// 1.0.0 ("Çıktı Alıcı") %APPDATA%\CiktiAlici kullanıyordu: oradaki ayarlar okunup yeni yere yazılır,
+    /// böylece telefonun eşleştirmesi bozulmaz.
+    /// </summary>
     internal sealed class Ayarlar
     {
         public static string Klasor
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CiktiAlici"); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cikti"); }
         }
 
         public static string Dosya { get { return Path.Combine(Klasor, "ayarlar.txt"); } }
+
+        public static string EskiKlasor
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CiktiAlici"); }
+        }
+
+        static string EskiDosya { get { return Path.Combine(EskiKlasor, "ayarlar.txt"); } }
 
         readonly object kilit = new object();
         string gizli = "";
@@ -26,11 +37,12 @@ namespace CiktiAlici
         public static Ayarlar Yukle()
         {
             var a = new Ayarlar();
+            string kaynak = File.Exists(Dosya) ? Dosya : File.Exists(EskiDosya) ? EskiDosya : null;
             try
             {
-                if (File.Exists(Dosya))
+                if (kaynak != null)
                 {
-                    foreach (string ham in File.ReadAllLines(Dosya, Encoding.UTF8))
+                    foreach (string ham in File.ReadAllLines(kaynak, Encoding.UTF8))
                     {
                         int i = ham.IndexOf('=');
                         if (i <= 0) continue;
@@ -53,7 +65,41 @@ namespace CiktiAlici
                 a.sonMesaj = "";
                 a.Kaydet();
             }
+            else if (kaynak == EskiDosya)
+            {
+                a.Kaydet();
+                Kayit.Yaz("Ayarlar eski klasörden taşındı.");
+            }
             return a;
+        }
+
+        /// <summary>Ayarlar yeni yere taşındıysa eski klasörü (eski ayarlar, kayıt, güncelleme artıkları) siler.</summary>
+        public static void EskiyiSil()
+        {
+            try
+            {
+                if (!Directory.Exists(EskiKlasor) || !File.Exists(Dosya)) return;
+                string eski = Deger(EskiDosya, "gizli");
+                // Taşınmamış bir eşleştirme varsa dokunma.
+                if (!string.IsNullOrEmpty(eski) && eski != Deger(Dosya, "gizli")) return;
+                Directory.Delete(EskiKlasor, true);
+                Kayit.Yaz("Eski ayar klasörü silindi.");
+            }
+            catch (Exception ex)
+            {
+                Kayit.Yaz("Eski ayar klasörü silinemedi: " + ex.Message);
+            }
+        }
+
+        static string Deger(string dosya, string anahtar)
+        {
+            if (!File.Exists(dosya)) return null;
+            foreach (string ham in File.ReadAllLines(dosya, Encoding.UTF8))
+            {
+                int i = ham.IndexOf('=');
+                if (i > 0 && ham.Substring(0, i).Trim() == anahtar) return ham.Substring(i + 1).Trim();
+            }
+            return null;
         }
 
         static Anahtarlar Anahtar(string b64)

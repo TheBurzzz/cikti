@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Windows.Forms;
-using CiktiAlici.Kopru;
+using Cikti.Kopru;
 
-namespace CiktiAlici
+namespace Cikti
 {
-    /// <summary>Programın ömrü: sistem tepsisi simgesi, pencere, alıcı ve güncelleme kontrolü.</summary>
+    /// <summary>
+    /// Programın ömrü: sistem tepsisi simgesi, pencere, alıcı ve güncelleme kontrolü.
+    /// Yeni sürüm çıkınca, o sırada iş yoksa kendiliğinden güncellenir.
+    /// </summary>
     internal sealed class Baglam : ApplicationContext
     {
         public readonly Ayarlar Ayar;
@@ -20,13 +23,16 @@ namespace CiktiAlici
         readonly System.Windows.Forms.Timer guncellemeZamani = new System.Windows.Forms.Timer();
         AnaPencere pencere;
         bool ipucuGosterildi;
+        bool guncelleniyor;
 
-        public Baglam(bool arkaplan)
+        const int KontrolAraligi = 2 * 60 * 60 * 1000;
+
+        public Baglam(bool arkaplan, bool guncellendi)
         {
             ui.CreateControl();
             Ayar = Ayarlar.Yukle();
             Alici = new Alici(
-                new Ntfy("CiktiAlici/" + Program.Surum),
+                new Ntfy("Cikti/" + Program.Surum),
                 delegate { return Ayar.Anahtarlar; },
                 delegate { return new WindowsYazici(WindowsYazici.Sec(Ayar.Yazici)); },
                 delegate { return Ayar.SonMesaj; },
@@ -40,14 +46,18 @@ namespace CiktiAlici
                 Ayar.Eslesti = true;
                 Ui(Yenile);
             };
-            Alici.IsBitti += delegate (IsKaydi k) { Ui(delegate { IsEkle(k); }); };
+            Alici.IsBitti += delegate (IsKaydi k)
+            {
+                Ayar.Kaydet(); // son mesaj diske yazılsın: yeniden açılınca aynı iş tekrar basılmasın
+                Ui(delegate { IsEkle(k); });
+            };
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Aç", null, delegate { Goster(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Çıkış", null, delegate { Cik(false); });
             tepsi.Icon = Tema.Simge;
-            tepsi.Text = "Çıktı Alıcı";
+            tepsi.Text = Program.Ad;
             tepsi.ContextMenuStrip = menu;
             tepsi.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Goster(); };
             tepsi.BalloonTipClicked += delegate { Goster(); };
@@ -58,11 +68,12 @@ namespace CiktiAlici
             Kayit.Yaz("Başladı: " + Program.Surum + (arkaplan ? " (arka plan)" : ""));
 
             if (!arkaplan || !Ayar.Eslesti) Goster();
+            if (guncellendi) tepsi.ShowBalloonTip(5000, Program.Ad + " güncellendi", "Sürüm " + Program.Surum, ToolTipIcon.Info);
 
             guncellemeZamani.Interval = 15 * 1000;
             guncellemeZamani.Tick += delegate
             {
-                guncellemeZamani.Interval = 6 * 60 * 60 * 1000;
+                guncellemeZamani.Interval = KontrolAraligi;
                 GuncellemeKontrol();
             };
             guncellemeZamani.Start();
@@ -83,7 +94,7 @@ namespace CiktiAlici
         void Yenile()
         {
             if (pencere != null && !pencere.IsDisposed) pencere.Yenile();
-            tepsi.Text = Alici.Bagli ? "Çıktı Alıcı · hazır" : "Çıktı Alıcı · bağlanıyor";
+            tepsi.Text = Program.Ad + (Alici.Bagli ? " · hazır" : " · bağlanıyor");
         }
 
         void IsEkle(IsKaydi k)
@@ -109,7 +120,7 @@ namespace CiktiAlici
         {
             if (ipucuGosterildi) return;
             ipucuGosterildi = true;
-            tepsi.ShowBalloonTip(5000, "Çıktı Alıcı arka planda çalışıyor", "Telefondan gelen işler yazdırılmaya devam edecek.", ToolTipIcon.Info);
+            tepsi.ShowBalloonTip(5000, Program.Ad + " arka planda çalışıyor", "Telefondan gelen işler yazdırılmaya devam edecek.", ToolTipIcon.Info);
         }
 
         public void YeniAnahtar()
@@ -127,24 +138,35 @@ namespace CiktiAlici
                 if (b == null) return;
                 Ui(delegate
                 {
-                    bool yeni = Guncellemesi == null || Guncellemesi.Surum != b.Surum;
                     Guncellemesi = b;
                     Yenile();
-                    if (yeni) tepsi.ShowBalloonTip(5000, "Çıktı Alıcı", "Yeni sürüm " + b.Surum + " hazır. Güncellemek için tıkla.", ToolTipIcon.Info);
+                    if (!Alici.Mesgul)
+                    {
+                        Guncelle(true);
+                    }
+                    else
+                    {
+                        // İş varken güncellenmez; bir dakika sonra yeniden bakılır.
+                        guncellemeZamani.Stop();
+                        guncellemeZamani.Interval = 60 * 1000;
+                        guncellemeZamani.Start();
+                    }
                 });
             });
         }
 
-        public void Guncelle()
+        /// <summary>[sessiz]: kendiliğinden güncelleme; hata olursa yalnız kayda yazılır, düğme yine görünür kalır.</summary>
+        public void Guncelle(bool sessiz)
         {
             GuncellemeBilgisi b = Guncellemesi;
-            if (b == null) return;
-            if (pencere != null) pencere.UseWaitCursor = true;
+            if (b == null || guncelleniyor) return;
+            guncelleniyor = true;
+            if (pencere != null && !sessiz) pencere.UseWaitCursor = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    Guncelleme.IndirVeBaslat(b);
+                    Guncelleme.IndirVeBaslat(b, sessiz);
                     Ui(delegate { Cik(true); });
                 }
                 catch (Exception ex)
@@ -152,8 +174,10 @@ namespace CiktiAlici
                     Kayit.Yaz("Güncellenemedi: " + ex.Message);
                     Ui(delegate
                     {
+                        guncelleniyor = false;
                         if (pencere != null) pencere.UseWaitCursor = false;
-                        MessageBox.Show(pencere, "Güncelleme indirilemedi:\n\n" + ex.Message, "Çıktı Alıcı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        if (!sessiz)
+                            MessageBox.Show(pencere, "Güncelleme indirilemedi:\n\n" + ex.Message, Program.Ad, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 }
             });
@@ -163,11 +187,12 @@ namespace CiktiAlici
         {
             if (Cikiliyor) return;
             if (!sessiz && MessageBox.Show(pencere != null && pencere.Visible ? pencere : null,
-                    "Çıktı Alıcı kapanırsa telefondan gönderilen işler yazdırılmaz. Kapatılsın mı?",
-                    "Çıktı Alıcı", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    Program.Ad + " kapanırsa telefondan gönderilen işler yazdırılmaz. Kapatılsın mı?",
+                    Program.Ad, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Cikiliyor = true;
             Kayit.Yaz("Kapatıldı.");
             Alici.Durdur();
+            Ayar.Kaydet();
             guncellemeZamani.Stop();
             tepsi.Visible = false;
             tepsi.Dispose();
