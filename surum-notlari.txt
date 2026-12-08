@@ -1,1 +1,1 @@
-Bilgisayardaki programın adı artık o da Çıktı
+Ana ekrandaki tarif sadeleşti: başka bir uygulamada Paylaş → Çıktı

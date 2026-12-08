@@ -155,12 +155,12 @@ private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
                     }
                     Column {
                         Text("PDF seç ve yazdır", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("OneDrive ya da telefondan", style = MaterialTheme.typography.bodyMedium)
+                        Text("PDF ya da resim", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
             Text(
-                "OneDrive'da dosyayı aç → Paylaş → Çıktı",
+                "Ya da başka bir uygulamada: Paylaş → Çıktı",
                 style = MaterialTheme.typography.bodySmall,
                 color = renkler.onSurfaceVariant,
                 textAlign = TextAlign.Center,

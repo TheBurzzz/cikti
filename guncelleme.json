@@ -1,10 +1,10 @@
 {
-  "surum": "1.3",
-  "kod": 4,
-  "apk": "apk/Cikti-v1.3.apk",
+  "surum": "1.4",
+  "kod": 5,
+  "apk": "apk/Cikti-v1.4.apk",
   "boyut": 2819150,
-  "sha256": "a3b8a5af511ebd6fedfaacfe3dcd4262e900d852c8f176df5c98abac752a6a9f",
+  "sha256": "965f5d36d256463da9118d0898e44c1d02217ac32229cd3100ce4eadf8653428",
   "notlar": [
-    "Bilgisayardaki programın adı artık o da Çıktı"
+    "Ana ekrandaki tarif sadeleşti: başka bir uygulamada Paylaş → Çıktı"
   ]
 }

@@ -13,8 +13,9 @@ PDF'te dikey ve yatay sayfalar karışık olsa da her sayfa kâğıda tam oturur
 
 ## Kullanım
 
-1. OneDrive'da PDF'i aç (ya da dosyayı seç) → **Paylaş** → **Çıktı**.
-   Paylaş menüsünde yoksa **⋮ → Birlikte aç → Çıktı** da olur.
+1. Belgeyi açtığın uygulamada **Paylaş** → **Çıktı**. Her uygulamadan olur (OneDrive, WhatsApp, Dosyalarım...).
+   OneDrive'da: **Paylaş** → **Dosya gönder** → açılan listeden **Çıktı**. OneDrive dosyayı önce telefona
+   (geçici olarak, İndirilenler'e kaydetmeden) indirir, sonra liste açılır.
 2. Sayfalar kâğıda nasıl çıkacaksa öyle görünür. Çıkmasını istemediğin sayfaya dokun.
 3. Kopya sayısını ve renk/siyah-beyazı seç, **Yazdır**'a bas. Gönderilince uygulama kapanır ve OneDrive'a dönersin.
 
