@@ -156,7 +156,8 @@ namespace Cikti
                     Yenile();
                     if (!Alici.Mesgul)
                     {
-                        Guncelle(true);
+                        // Pencere açıksa yeni sürüm de pencereyle açılsın; kapalıysa sessizce arka planda.
+                        Guncelle(!(pencere != null && !pencere.IsDisposed && pencere.Visible));
                     }
                     else
                     {
