@@ -50,6 +50,14 @@ namespace Cikti
         /// <summary>Daha yeni sürüm varsa bilgisini, yoksa (ya da internet yoksa) null döner.</summary>
         public static GuncellemeBilgisi Kontrol()
         {
+            string hata;
+            return Kontrol(out hata);
+        }
+
+        /// <summary>Daha yeni sürüm varsa bilgisini döner; güncelse null ve [hata] null; bakılamadıysa null ve [hata] dolu.</summary>
+        public static GuncellemeBilgisi Kontrol(out string hata)
+        {
+            hata = null;
             try
             {
                 Hazirla();
@@ -79,6 +87,7 @@ namespace Cikti
             catch (Exception ex)
             {
                 Kayit.Yaz("Güncelleme kontrol edilemedi: " + ex.Message);
+                hata = ex.Message;
                 return null;
             }
         }

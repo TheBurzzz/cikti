@@ -1,4 +1,4 @@
-surum=1.4
-boyut=156160
-sha256=393212728df494a8bbc18deb2e762d244adc10252d8047384fdda9a41cf13f26
-notlar=Ana ekrandaki tarif sadeleşti: başka bir uygulamada Paylaş → Çıktı
+surum=1.5
+boyut=158208
+sha256=62f2ee354d85c2990df84a07609e4166f02f9f719a3fb1c3f527badef9c8e0eb
+notlar=Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi · Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle

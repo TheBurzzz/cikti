@@ -1,10 +1,11 @@
 {
-  "surum": "1.4",
-  "kod": 5,
-  "apk": "apk/Cikti-v1.4.apk",
+  "surum": "1.5",
+  "kod": 6,
+  "apk": "apk/Cikti-v1.5.apk",
   "boyut": 2819150,
-  "sha256": "965f5d36d256463da9118d0898e44c1d02217ac32229cd3100ce4eadf8653428",
+  "sha256": "c787e0b6668c552545b52f2c8cf5ddf623084b07ea52f52433ed55dae13fca15",
   "notlar": [
-    "Ana ekrandaki tarif sadeleşti: başka bir uygulamada Paylaş → Çıktı"
+    "Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi",
+    "Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle"
   ]
 }

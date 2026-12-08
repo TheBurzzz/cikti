@@ -1,1 +1,2 @@
-Ana ekrandaki tarif sadeleşti: başka bir uygulamada Paylaş → Çıktı
+Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi
+Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle

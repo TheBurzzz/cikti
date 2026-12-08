@@ -32,6 +32,7 @@ namespace Cikti
         readonly Label telefonYazi = new Label();
         readonly LinkLabel qrGoster = new LinkLabel();
         readonly LinkLabel yeniKod = new LinkLabel();
+        readonly LinkLabel qrGizle = new LinkLabel();
 
         readonly Kart islerKart = new Kart();
         readonly Label islerBaslik = new Label();
@@ -91,6 +92,8 @@ namespace Cikti
             qrGoster.LinkClicked += delegate { qrAcik = true; Yenile(); };
             Bag(telefonKart, yeniKod, "Yeni kod oluştur", 0, 12);
             yeniKod.LinkClicked += delegate { YeniKod(); };
+            Bag(telefonKart, qrGizle, "Gizle", 0, 12);
+            qrGizle.LinkClicked += delegate { qrAcik = false; Yenile(); };
 
             Controls.Add(islerKart);
             Etiket(islerKart, islerBaslik, "Son işler", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
@@ -104,15 +107,13 @@ namespace Cikti
             Ekle(islerKart, isListesi, 18, 40, 372, 96);
 
             Etiket(this, surumYazi, "Sürüm " + Program.Surum, Tema.Yazi(8.5f), Tema.Soluk, 20, 0);
-            guncelleButon.Text = "Güncelle";
+            guncelleButon.Text = "Güncellemeye bak";
             guncelleButon.Font = Tema.Yari(9.5f);
             guncelleButon.FlatStyle = FlatStyle.Flat;
-            guncelleButon.FlatAppearance.BorderSize = 0;
-            guncelleButon.BackColor = Tema.Vurgu;
-            guncelleButon.ForeColor = Color.White;
+            guncelleButon.FlatAppearance.BorderColor = Tema.Vurgu;
             guncelleButon.Cursor = Cursors.Hand;
-            Ekle(this, guncelleButon, 0, 0, 160, 32);
-            guncelleButon.Click += delegate { baglam.Guncelle(false); };
+            Ekle(this, guncelleButon, 0, 0, 170, 32);
+            guncelleButon.Click += delegate { baglam.GuncelleDugmesi(); };
 
             ClientSize = new Size(P(440), P(700));
             ResumeLayout(false);
@@ -200,6 +201,7 @@ namespace Cikti
             telefonYazi.Visible = qrGorunsun;
             qrGoster.Visible = !qrGorunsun;
             yeniKod.Visible = qrGorunsun;
+            qrGizle.Visible = eslesti && qrAcik; // eşleşmeden önce kod hep görünür
             if (qrGorunsun) QrCiz();
 
             // Yerleşim
@@ -209,11 +211,11 @@ namespace Cikti
             float telefonY = qrGorunsun ? 316 : 70;
             telefonKart.Bounds = Kutu(16, y, 408, telefonY); y += telefonY + 12;
             yeniKod.Location = new Point(telefonKart.Width - yeniKod.Width - P(18), P(12));
+            qrGizle.Location = new Point(yeniKod.Left - qrGizle.Width - P(14), P(12));
             islerKart.Bounds = Kutu(16, y, 408, 148); y += 148 + 12;
             surumYazi.Location = new Point(P(20), P(y + 8));
             guncelleButon.Location = new Point(P(424) - guncelleButon.Width, P(y));
-            guncelleButon.Visible = baglam.Guncellemesi != null;
-            if (baglam.Guncellemesi != null) guncelleButon.Text = "Güncelle (" + baglam.Guncellemesi.Surum + ")";
+            GuncelleDugmesiniAyarla();
             ClientSize = new Size(P(440), P(y + 44));
 
             // İşler
@@ -228,6 +230,24 @@ namespace Cikti
         }
 
         Rectangle Kutu(float x, float y, float g, float h) { return new Rectangle(P(x), P(y), P(g), P(h)); }
+
+        /// <summary>Düğme her zaman görünür: yeni sürüm varsa "Güncelle (x)", yoksa "Güncellemeye bak".</summary>
+        void GuncelleDugmesiniAyarla()
+        {
+            bool yeniVar = baglam.Guncellemesi != null;
+            string metin;
+            if (baglam.Guncelleniyor) metin = "Güncelleniyor…";
+            else if (baglam.Bakiliyor) metin = "Bakılıyor…";
+            else if (yeniVar) metin = "Güncelle (" + baglam.Guncellemesi.Surum + ")";
+            else if (baglam.BakmaSonucu != null) metin = baglam.BakmaSonucu;
+            else metin = "Güncellemeye bak";
+            guncelleButon.Text = metin;
+            guncelleButon.Enabled = !baglam.Guncelleniyor && !baglam.Bakiliyor;
+            guncelleButon.FlatAppearance.BorderSize = yeniVar ? 0 : 1;
+            guncelleButon.BackColor = yeniVar ? Tema.Vurgu : Tema.KartRengi;
+            guncelleButon.ForeColor = yeniVar ? Color.White : Tema.Vurgu;
+            guncelleButon.Visible = true;
+        }
 
         void QrCiz()
         {

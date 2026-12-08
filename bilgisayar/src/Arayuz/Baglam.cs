@@ -18,9 +18,15 @@ namespace Cikti
         public GuncellemeBilgisi Guncellemesi { get; private set; }
         public bool Cikiliyor { get; private set; }
 
+        /// <summary>Penceredeki güncelleme düğmesi için: elle bakılıyor mu, güncelleniyor mu, son bakmanın sonucu.</summary>
+        public bool Bakiliyor { get; private set; }
+        public bool Guncelleniyor { get { return guncelleniyor; } }
+        public string BakmaSonucu { get; private set; }
+
         readonly Control ui = new Control();
         readonly NotifyIcon tepsi = new NotifyIcon();
         readonly System.Windows.Forms.Timer guncellemeZamani = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer sonucZamani = new System.Windows.Forms.Timer();
         AnaPencere pencere;
         bool ipucuGosterildi;
         bool guncelleniyor;
@@ -69,6 +75,14 @@ namespace Cikti
 
             if (!arkaplan || !Ayar.Eslesti) Goster();
             if (guncellendi) tepsi.ShowBalloonTip(5000, Program.Ad + " güncellendi", "Sürüm " + Program.Surum, ToolTipIcon.Info);
+
+            sonucZamani.Interval = 4000;
+            sonucZamani.Tick += delegate
+            {
+                sonucZamani.Stop();
+                BakmaSonucu = null;
+                Yenile();
+            };
 
             guncellemeZamani.Interval = 15 * 1000;
             guncellemeZamani.Tick += delegate
@@ -155,12 +169,53 @@ namespace Cikti
             });
         }
 
+        /// <summary>Penceredeki düğme: yeni sürüm biliniyorsa günceller, bilinmiyorsa hemen bakar ve varsa günceller.</summary>
+        public void GuncelleDugmesi()
+        {
+            if (Guncellemesi != null)
+            {
+                Guncelle(false);
+                return;
+            }
+            if (Bakiliyor || guncelleniyor) return;
+            Bakiliyor = true;
+            BakmaSonucu = null;
+            sonucZamani.Stop();
+            Yenile();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string hata;
+                GuncellemeBilgisi b = Guncelleme.Kontrol(out hata);
+                Ui(delegate
+                {
+                    Bakiliyor = false;
+                    if (b != null)
+                    {
+                        Guncellemesi = b;
+                        Guncelle(false);
+                        return;
+                    }
+                    BakmaSonucu = hata == null ? "Güncel ✓" : "Bakılamadı";
+                    Yenile();
+                    sonucZamani.Start();
+                });
+            });
+        }
+
         /// <summary>[sessiz]: kendiliğinden güncelleme; hata olursa yalnız kayda yazılır, düğme yine görünür kalır.</summary>
         public void Guncelle(bool sessiz)
         {
             GuncellemeBilgisi b = Guncellemesi;
             if (b == null || guncelleniyor) return;
+            if (!sessiz && Alici.Mesgul)
+            {
+                MessageBox.Show(pencere, "Şu an telefondan gelen bir iş yazdırılıyor. Bitince tekrar dene.", Program.Ad,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Yenile();
+                return;
+            }
             guncelleniyor = true;
+            Yenile();
             if (pencere != null && !sessiz) pencere.UseWaitCursor = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -175,6 +230,7 @@ namespace Cikti
                     Ui(delegate
                     {
                         guncelleniyor = false;
+                        Yenile();
                         if (pencere != null) pencere.UseWaitCursor = false;
                         if (!sessiz)
                             MessageBox.Show(pencere, "Güncelleme indirilemedi:\n\n" + ex.Message, Program.Ad, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -194,6 +250,7 @@ namespace Cikti
             Alici.Durdur();
             Ayar.Kaydet();
             guncellemeZamani.Stop();
+            sonucZamani.Stop();
             tepsi.Visible = false;
             tepsi.Dispose();
             if (pencere != null && !pencere.IsDisposed) pencere.Close();

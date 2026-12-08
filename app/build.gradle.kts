@@ -22,8 +22,8 @@ android {
         applicationId = "com.cikti.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
 
     signingConfigs {
