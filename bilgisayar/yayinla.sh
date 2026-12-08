@@ -3,9 +3,8 @@
 # Program surum.txt'ye bakarak kendini günceller (iş yokken, kendiliğinden).
 # CiktiAlici.exe: 1.0.0 (eski adı "Çıktı Alıcı") güncellemeyi bu adresten indirir; aynı dosyanın kopyasıdır.
 #
-# Önce: src/Program.cs'teki Surum ile Cikti.csproj'daki <Version>'ı yükselt,
-#       surum-notlari.txt'ye bu sürümün notlarını yaz (her satır bir madde).
-# Sonra commit + push (ya da telefon sürümüyle birlikte ../yayinla.sh).
+# Sürüm numarası telefondakiyle aynıdır: normalde bunu ../yayinla.sh çağırır (sürümü build.gradle.kts'ten
+# src/Program.cs ve Cikti.csproj'a yazar, notları ../surum-notlari.txt'den alır).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -18,7 +17,7 @@ grep -q "<Version>$SURUM</Version>" Cikti.csproj || { echo "Cikti.csproj'daki s�
 
 cp bin/Release/net48/Cikti.exe Cikti.exe
 cp Cikti.exe CiktiAlici.exe
-NOTLAR=$(grep -v '^[[:space:]]*$' surum-notlari.txt | sed ':a;N;$!ba;s/\n/ · /g')
+NOTLAR=$(grep -v '^[[:space:]]*$' ../surum-notlari.txt | sed ':a;N;$!ba;s/\n/ · /g')
 printf 'surum=%s\nboyut=%s\nsha256=%s\nnotlar=%s\n' \
     "$SURUM" "$(stat -c %s Cikti.exe)" "$(sha256sum Cikti.exe | cut -d' ' -f1)" "$NOTLAR" > surum.txt
 cat surum.txt

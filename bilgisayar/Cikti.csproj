@@ -13,7 +13,9 @@
     <Product>Çıktı</Product>
     <Company>Şamil Yeşil</Company>
     <Copyright>Created by Şamil Yeşil</Copyright>
-    <Version>1.1.0</Version>
+    <!-- Telefondaki Çıktı ile aynı sürüm numarası: ../yayinla.sh build.gradle.kts'teki versionName'den yazar. -->
+    <Version>1.3</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <Nullable>disable</Nullable>

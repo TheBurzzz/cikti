@@ -45,8 +45,8 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   `dotnet bilgisayar/test/bin/Debug/net8.0/Deneme.dll alici GIZLI 300 /tmp/cikti [sunucu]` çalışırken
   `CIKTI_NTFY=https://ntfy.sh CIKTI_GIZLI=GIZLI ./gradlew cleanTestDebugUnitTest testDebugUnitTest --tests '*KopruCanliTest'`.
 - .NET 8 SDK: `/home/claude/dotnet` (yoksa Microsoft'un dotnet-install.sh betiğiyle kur). `bilgisayar/yayinla.sh`
-  exe'yi derleyip `bilgisayar/CiktiAlici.exe` + `surum.txt`'yi yazar (program bundan kendini günceller):
-  önce `src/Program.cs` Surum'u, `CiktiAlici.csproj` Version'ı ve `bilgisayar/surum-notlari.txt`'yi güncelle.
+  exe'yi derleyip `bilgisayar/Cikti.exe` (+ `CiktiAlici.exe` kopyası) ve `surum.txt`'yi yazar; program bundan kendini
+  günceller. Onu `./yayinla.sh` çağırır (aşağıya bak).
 
 ## Yayınlama (telefona güncelleme gönderme)
 
@@ -55,5 +55,8 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
 2. `app/build.gradle.kts`: `versionCode` +1, `versionName` yükselt.
 3. `surum-notlari.txt`: bu sürümün notları (her satır bir madde, kısa).
 4. `./yayinla.sh`: test + imzalı derleme, sertifika kontrolü, `apk/Cikti-vX.Y.apk` ve `guncelleme.json` güncellenir, commit + push.
+   Bilgisayardaki Çıktı da aynı sürüm numarasıyla derlenip yayınlanır (`bilgisayar/src/Program.cs` Surum ve
+   `Cikti.csproj` Version, `versionName`'den yazılır). İki uygulamanın sürüm numarası hep aynı olmalı (kullanıcı istedi):
+   yalnız biri değişse de ikisi birlikte yayınlanır.
 
 Uygulama açılışta `https://raw.githubusercontent.com/TheBurzzz/cikti/main/guncelleme.json`'a bakar ve `kod` büyükse güncelleme önerir.

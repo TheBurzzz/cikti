@@ -8,7 +8,8 @@ namespace Cikti
 {
     internal static class Program
     {
-        public const string Surum = "1.1.0";
+        /// <summary>Telefondaki Çıktı ile aynı sürüm numarası (../yayinla.sh build.gradle.kts'teki versionName'den yazar).</summary>
+        public const string Surum = "1.3";
         public const string Ad = "Çıktı";
 
         /// <summary>1.0.0 ("Çıktı Alıcı") ile aynı ad: eski ve yeni sürüm aynı anda çalışamasın (işler iki kez basılmasın).</summary>

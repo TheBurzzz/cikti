@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Yeni sürümü derler, imzalar ve telefona güncelleme olarak yayınlar.
+# Yeni sürümü derler, imzalar ve yayınlar: telefondaki Çıktı (APK + guncelleme.json) ve bilgisayardaki
+# Çıktı (bilgisayar/Cikti.exe + surum.txt). İkisinin sürüm numarası hep aynıdır (versionName).
 #
 # Önce: app/build.gradle.kts içinde versionCode'u 1 artır, versionName'i yükselt;
 #       surum-notlari.txt'ye bu sürümün notlarını yaz (her satır bir madde).
@@ -21,6 +22,11 @@ SURUM=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
 KOD=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
 ESKI_KOD=$(python3 -c 'import json;print(json.load(open("guncelleme.json"))["kod"])' 2>/dev/null || echo 0)
 [ "$KOD" -gt "$ESKI_KOD" ] || { echo "versionCode ($KOD) yayındakinden ($ESKI_KOD) büyük olmalı"; exit 1; }
+
+# Bilgisayardaki Çıktı aynı sürüm numarasıyla.
+sed -i "s/const string Surum = \"[0-9.]*\"/const string Surum = \"$SURUM\"/" bilgisayar/src/Program.cs
+sed -i "s#<Version>[0-9.]*</Version>#<Version>$SURUM</Version>#" bilgisayar/Cikti.csproj
+./bilgisayar/yayinla.sh
 
 ./gradlew --no-daemon -q clean testDebugUnitTest assembleRelease
 
