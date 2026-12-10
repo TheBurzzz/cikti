@@ -47,14 +47,22 @@ import com.cikti.app.BilgisayarDurumu
 import com.cikti.app.R
 import com.cikti.app.YaziciDurumu
 
+/** [isaret]: seçilinin başında ✓ (dar yerlerde yazı sığsın diye kapatılabilir; seçili olan yine renkli). */
 @Composable
-fun Secenekler(secenekler: List<String>, secili: Int, modifier: Modifier = Modifier, sec: (Int) -> Unit) {
+fun Secenekler(
+    secenekler: List<String>,
+    secili: Int,
+    modifier: Modifier = Modifier,
+    isaret: Boolean = true,
+    sec: (Int) -> Unit,
+) {
     SingleChoiceSegmentedButtonRow(modifier) {
         secenekler.forEachIndexed { i, s ->
             SegmentedButton(
                 selected = i == secili,
                 onClick = { sec(i) },
                 shape = SegmentedButtonDefaults.itemShape(i, secenekler.size),
+                icon = { if (isaret) SegmentedButtonDefaults.Icon(i == secili) },
             ) {
                 Text(s, maxLines = 1)
             }

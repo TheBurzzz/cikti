@@ -2,6 +2,8 @@
 
 package com.cikti.app.ui
 
+import android.app.Activity
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -90,6 +92,8 @@ import com.cikti.app.R
 import com.cikti.app.SayfaDurumu
 import com.cikti.app.YazdirmaDurumu
 import com.cikti.app.belge.YatayYon
+import com.cikti.app.tarama.Tarayici
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.delay
 
 @Composable
@@ -104,6 +108,7 @@ fun Uygulama(model: AnaModel, activity: ComponentActivity) {
         Ekran.Yazici -> YaziciEkrani(model, activity, geri)
         Ekran.Ayarlar -> AyarlarEkrani(model, activity, geri)
         Ekran.Tarama -> TaramaEkrani(model, activity, geri)
+        Ekran.TaraYazdir -> TaraYazdirEkrani(model, activity)
     }
 }
 
@@ -114,6 +119,9 @@ private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
     val renkler = MaterialTheme.colorScheme
     val secici = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uriler ->
         if (uriler.isNotEmpty()) model.belgeAc(uriler, paylasim = false)
+    }
+    val tarayici = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        model.taraYazdirBasla(if (r.resultCode == Activity.RESULT_OK) GmsDocumentScanningResult.fromActivityResultIntent(r.data) else null)
     }
     LaunchedEffect(Unit) { model.durumlariKontrolEt() }
     Scaffold(
@@ -140,25 +148,16 @@ private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
                 model.git(Ekran.Yazici)
             }
             TaraKarti(model, activity)
-            Card(
-                onClick = { secici.launch(arrayOf("application/pdf", "image/*")) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = renkler.primaryContainer, contentColor = renkler.onPrimaryContainer),
-            ) {
-                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(renkler.onPrimaryContainer.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(26.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("PDF seç ve yazdır", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        Text("PDF ya da resim", style = MaterialTheme.typography.bodyMedium)
-                    }
+            IkincilKart(R.drawable.ic_tara, "Tara ve yazdır", "Kaydetmeden, sadece çıktı") {
+                if (model.yazici == null && !model.bilgisayarEslesti) {
+                    Toast.makeText(activity, "Önce yazıcıyı ya da bilgisayarı seç", Toast.LENGTH_LONG).show()
+                    model.git(Ekran.Yazici)
+                } else {
+                    Tarayici.ac(activity) { tarayici.launch(it) }
                 }
+            }
+            IkincilKart(R.drawable.ic_yazici, "PDF seç ve yazdır", "PDF ya da resim") {
+                secici.launch(arrayOf("application/pdf", "image/*"))
             }
             Text(
                 "Ya da başka bir uygulamada: Paylaş → Çıktı",
@@ -167,6 +166,32 @@ private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+/** Ana ekrandaki küçük eylem kartı. */
+@Composable
+private fun IkincilKart(ikon: Int, baslik: String, alt: String, tikla: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    Card(
+        onClick = tikla,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = renkler.primaryContainer, contentColor = renkler.onPrimaryContainer),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(renkler.onPrimaryContainer.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(ikon), contentDescription = null, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(baslik, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(alt, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
@@ -205,7 +230,11 @@ private fun OnizlemeEkrani(model: AnaModel, activity: ComponentActivity, geri: (
             )
         },
         bottomBar = {
-            if (!model.yukleniyor && model.belgeHatasi == null && model.sayfalar.isNotEmpty()) AltPanel(model)
+            if (!model.yukleniyor && model.belgeHatasi == null && model.sayfalar.isNotEmpty()) {
+                YazdirmaPaneli(model, model.kopya, { model.kopya = it }, model.renkli, { model.renkli = it }, model.seciliSayisi) {
+                    model.yazdir()
+                }
+            }
         },
     ) { ic ->
         Column(Modifier.fillMaxSize().padding(ic)) {
@@ -274,8 +303,17 @@ private fun SayfaKarti(no: Int, s: SayfaDurumu, tikla: () -> Unit) {
     }
 }
 
+/** Yazdırma ekranlarının altı: nereden yazdırılacağı, kopya, renk ve Yazdır düğmesi. */
 @Composable
-private fun AltPanel(model: AnaModel) {
+fun YazdirmaPaneli(
+    model: AnaModel,
+    kopya: Int,
+    kopyaDegisti: (Int) -> Unit,
+    renkli: Boolean,
+    renkliDegisti: (Boolean) -> Unit,
+    sayfa: Int,
+    yazdir: () -> Unit,
+) {
     val renkler = MaterialTheme.colorScheme
     Surface(
         color = renkler.surfaceContainer,
@@ -318,13 +356,16 @@ private fun AltPanel(model: AnaModel) {
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                KopyaSecici(model.kopya) { model.kopya = it.coerceIn(1, 20) }
-                Spacer(Modifier.weight(1f))
-                Secenekler(listOf("Siyah-beyaz", "Renkli"), if (model.renkli) 1 else 0) { model.renkli = it == 1 }
+                KopyaSecici(kopya) { kopyaDegisti(it.coerceIn(1, 20)) }
+                Spacer(Modifier.width(8.dp))
+                // Kalan genişliğin hepsi: "Siyah-beyaz" kesilmeden sığsın.
+                Secenekler(listOf("Siyah-beyaz", "Renkli"), if (renkli) 1 else 0, Modifier.weight(1f), isaret = false) {
+                    renkliDegisti(it == 1)
+                }
             }
-            val n = model.seciliSayisi
+            val n = sayfa
             Button(
-                onClick = { model.yazdir() },
+                onClick = yazdir,
                 enabled = n > 0,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -334,7 +375,7 @@ private fun AltPanel(model: AnaModel) {
                 Text(
                     when {
                         n == 0 -> "Yazdırılacak sayfa seç"
-                        model.kopya > 1 -> "Yazdır · $n sayfa × ${model.kopya}"
+                        kopya > 1 -> "Yazdır · $n sayfa × $kopya"
                         else -> "Yazdır · $n sayfa"
                     },
                     fontSize = 17.sp,
@@ -345,8 +386,16 @@ private fun AltPanel(model: AnaModel) {
     }
 }
 
+/**
+ * Yazdırma sürerken ve bitince çıkan pencere. [tamam]: başarıdan sonra "Tamam"; [tekrar]: hatadan sonra "Tekrar dene".
+ */
 @Composable
-private fun YazdirmaPenceresi(model: AnaModel, activity: ComponentActivity) {
+fun YazdirmaPenceresi(
+    model: AnaModel,
+    activity: ComponentActivity,
+    tamam: () -> Unit = { if (model.paylasimdan) activity.finish() else model.yazdirmaDurumunuKapat() },
+    tekrar: () -> Unit = { model.yazdir() },
+) {
     val d = model.yazdirma
     LaunchedEffect(d) {
         if (d is YazdirmaDurumu.Basarili && model.paylasimdan) {
@@ -358,7 +407,11 @@ private fun YazdirmaPenceresi(model: AnaModel, activity: ComponentActivity) {
     val renkler = MaterialTheme.colorScheme
     val mesgul = d is YazdirmaDurumu.Hazirlaniyor || d is YazdirmaDurumu.Gonderiliyor || d is YazdirmaDurumu.Bekleniyor
     Dialog(
-        onDismissRequest = { if (!mesgul) model.yazdirmaDurumunuKapat() },
+        onDismissRequest = {
+            if (!mesgul) {
+                if (d is YazdirmaDurumu.Basarili) tamam() else model.yazdirmaDurumunuKapat()
+            }
+        },
         properties = DialogProperties(dismissOnBackPress = !mesgul, dismissOnClickOutside = !mesgul),
     ) {
         Surface(shape = RoundedCornerShape(28.dp), color = renkler.surfaceContainerHigh) {
@@ -390,9 +443,7 @@ private fun YazdirmaPenceresi(model: AnaModel, activity: ComponentActivity) {
                         Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Yesil, modifier = Modifier.size(64.dp))
                         Text(if (d.bilgisayar != null) "Yazdırıldı" else "Yazıcıya gönderildi", style = MaterialTheme.typography.titleLarge)
                         Text("${d.sayfaSayisi} sayfa" + (d.bilgisayar?.let { " · $it" } ?: ""), color = renkler.onSurfaceVariant)
-                        Button(onClick = {
-                            if (model.paylasimdan) activity.finish() else model.yazdirmaDurumunuKapat()
-                        }) { Text("Tamam") }
+                        Button(onClick = tamam) { Text("Tamam") }
                     }
                     is YazdirmaDurumu.Hata -> {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = renkler.error, modifier = Modifier.size(48.dp))
@@ -400,7 +451,7 @@ private fun YazdirmaPenceresi(model: AnaModel, activity: ComponentActivity) {
                         Text(d.mesaj, textAlign = TextAlign.Center, color = renkler.onSurfaceVariant)
                         Button(onClick = {
                             model.yazdirmaDurumunuKapat()
-                            model.yazdir()
+                            tekrar()
                         }, modifier = Modifier.fillMaxWidth()) { Text("Tekrar dene") }
                         if (d.yedekOner) {
                             OutlinedButton(onClick = {

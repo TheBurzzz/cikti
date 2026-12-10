@@ -92,6 +92,20 @@ object BelgeYukleyici {
         return YuklenenBelge(ad, kaynaklar, sayfalar)
     }
 
+    /** Telefonda hazırlanmış resim dosyalarından belge (dosyalar kopyalanmaz). Taranan sayfaları yazdırırken. */
+    fun resimlerden(ad: String, dosyalar: List<File>): YuklenenBelge {
+        val kaynaklar = mutableListOf<Kaynak>()
+        val sayfalar = mutableListOf<Sayfa>()
+        for (f in dosyalar) {
+            val (g, y) = resimBoyutu(f) ?: throw BelgeHatasi("${f.name} açılamadı")
+            val k = Kaynak.Resim(ad, f)
+            kaynaklar += k
+            sayfalar += Sayfa(k, 0, g.toFloat(), y.toFloat())
+        }
+        if (sayfalar.isEmpty()) throw BelgeHatasi("Belgede sayfa yok")
+        return YuklenenBelge(ad, kaynaklar, sayfalar)
+    }
+
     fun kapat(kaynaklar: List<Kaynak>) {
         kaynaklar.forEach {
             if (it is Kaynak.Pdf) {

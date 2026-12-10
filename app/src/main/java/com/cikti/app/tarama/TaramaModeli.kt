@@ -2,35 +2,25 @@ package com.cikti.app.tarama
 
 import android.app.Activity
 import android.app.Application
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.cikti.app.Ayarlar
 import com.cikti.app.belge.YatayYon
 import com.cikti.app.kopru.Anahtarlar
 import com.cikti.app.kopru.BilgisayarKanali
 import com.cikti.app.kopru.NtfyHatasi
-import com.google.android.gms.common.moduleinstall.ModuleInstall
-import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -92,11 +82,8 @@ class TaramaModeli(
     var klasorDurumu by mutableStateOf<KlasorDurumu>(KlasorDurumu.Bos)
         private set
 
-    // Son tarama (Ad adımı)
-    var sayfaSayisi by mutableIntStateOf(0)
-        private set
-    val kucukler = mutableStateListOf<ImageBitmap?>()
-    val donusler = mutableStateListOf<Int>()
+    /** Son tarama (Ad adımı): sayfalar ve dönüşleri. */
+    val son = TaranmisSayfalar(app, kapsam)
     var ad by mutableStateOf("")
     var ekleniyor by mutableStateOf(false)
         private set
@@ -112,8 +99,6 @@ class TaramaModeli(
     var yuklenenler by mutableStateOf<List<TaramaIsi>>(emptyList())
         private set
 
-    private var uriler: List<Uri> = emptyList()
-    private var hazirlik: Deferred<List<ByteArray>>? = null
     private var yuklemeIsi: Job? = null
     private var klasorIsi: Job? = null
 
@@ -179,83 +164,31 @@ class TaramaModeli(
         grup = TaramaSayfasi.adTemizle(grup)
         if (musteri.isBlank() || grup.isEmpty()) return
         ayarlar.sonMusteri = musteri
-        val secenek = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(false)
-            .setPageLimit(40)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
-        val tarayici = GmsDocumentScanning.getClient(secenek)
-        tarayici.getStartScanIntent(activity)
-            .addOnSuccessListener { baslat(IntentSenderRequest.Builder(it).build()) }
-            .addOnFailureListener {
-                // Tarayıcı ilk kullanımda Google Play hizmetlerinden indirilir.
-                runCatching {
-                    ModuleInstall.getClient(activity).installModules(ModuleInstallRequest.newBuilder().addApi(tarayici).build())
-                }
-                Toast.makeText(app, "Tarayıcı hazırlanıyor, birkaç saniye sonra tekrar dene", Toast.LENGTH_LONG).show()
-            }
+        Tarayici.ac(activity, baslat)
     }
 
     /** Tarayıcı kapandı: sayfalar arka planda hazırlanır, bu sırada sayfalar gösterilip ad sorulur. */
     fun taramaBitti(sonuc: GmsDocumentScanningResult?) {
-        val gelen = sonuc?.pages?.mapNotNull { it.imageUri }.orEmpty()
-        if (gelen.isEmpty()) return
-        uriler = gelen
-        sayfaSayisi = gelen.size
+        if (!son.al(sonuc, 200, 75)) return
         ad = ""
-        donusler.clear()
-        donusler.addAll(List(gelen.size) { 0 })
-        kucukler.clear()
-        kucukler.addAll(List(gelen.size) { null })
-        hazirlik?.cancel()
-        hazirlik = hazirla(200, 75)
         adim = Adim.Ad
-        kapsam.launch {
-            gelen.forEachIndexed { i, u ->
-                val b = withContext(Dispatchers.IO) { TaramaSayfasi.kucukResim(app, u) }
-                if (uriler === gelen && i < kucukler.size) kucukler[i] = b?.asImageBitmap()
-            }
-        }
-    }
-
-    private fun hazirla(dpi: Int, kalite: Int): Deferred<List<ByteArray>> {
-        val u = uriler
-        return kapsam.async(Dispatchers.Default) { u.map { TaramaSayfasi.hazirla(app, it, dpi, kalite) } }
-    }
-
-    /** Sayfayı saat yönünde 90° döndürür. */
-    fun dondur(i: Int) {
-        if (i in donusler.indices) donusler[i] = (donusler[i] + 90) % 360
     }
 
     /** Ad sorulurken vazgeçildi: taranan sayfalar atılır. */
     fun vazgec() {
-        hazirlik?.cancel()
-        hazirlik = null
-        sayfaSayisi = 0
-        kucukler.clear()
-        donusler.clear()
+        son.temizle()
         adim = Adim.Liste
     }
 
     /** Son taramayı adıyla listeye ekler (telefonda saklanır; yükleme en sonda). */
     fun listeyeEkle() {
         val temiz = TaramaSayfasi.adTemizle(ad)
-        val h = hazirlik
-        if (temiz.isEmpty() || h == null || ekleniyor) return
+        if (temiz.isEmpty() || son.bos || ekleniyor) return
         ekleniyor = true
         kapsam.launch {
             try {
-                var sayfalar = h.await()
                 // ntfy.sh ücretsiz kullanımda 3 saatte 20 MB'a izin verir: çok büyükse daha düşük çözünürlük.
-                if (sayfalar.sumOf { it.size.toLong() } > 8L * 1024 * 1024) {
-                    sayfalar = runCatching { hazirla(150, 65).await() }.getOrDefault(sayfalar)
-                }
-                val donus = donusler.toList()
-                sayfalar = withContext(Dispatchers.Default) {
-                    sayfalar.mapIndexed { i, s -> TaramaSayfasi.dondur(s, donus.getOrElse(i) { 0 }) }
-                }
+                val sayfalar = son.jpegler(sinir = 8L * 1024 * 1024)
                 val t = TaramaIsi(
                     no = BilgisayarKanali.yeniNo(),
                     musteri = musteri,
@@ -268,10 +201,7 @@ class TaramaModeli(
                 )
                 withContext(Dispatchers.IO) { TaramaDeposu.kaydet(app, t, sayfalar) }
                 bekleyenler = TaramaDeposu.liste(app)
-                hazirlik = null
-                sayfaSayisi = 0
-                kucukler.clear()
-                donusler.clear()
+                son.temizle()
                 adim = Adim.Liste
             } catch (e: CancellationException) {
                 throw e

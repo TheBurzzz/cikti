@@ -28,6 +28,10 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   adlandırılarak `files/taramalar/` içinde birikir (`TaramaDeposu`); en sonda "OneDrive'a yükle" hepsini sırayla gönderir.
   Tarama ML Kit Document Scanner (`play-services-mlkit-document-scanner`, galeriye kaydetmez); taramadan sonra her sayfa tek
   dokunuşla döndürülür (Google'ın ekranına tuş eklenemiyor). Sayfalar 200 dpi (A4'e göre) JPEG yapılıp "tarama" işi olarak gider.
+  Son taramanın sayfaları (küçük resim, döndürme, arka planda hazırlık) ve tarayıcıyı açma `tarama/TaranmisSayfalar.kt`'te
+  ortak; tarayıcının önbelleğe bıraktığı asıl resimler iş bitince silinir. **Tara ve yazdır** (`TaraYazdir`, ana ekrandan):
+  kaydetmeden, sayfalar 300 dpi JPEG yapılıp `BelgeYukleyici.resimlerden` ile normal yazdırma yolundan (`AnaModel.taramayiYazdir`,
+  doğrudan ya da bilgisayar üzerinden `is` işi) gider; bilgisayarda değişiklik gerekmez.
   Bilgisayar tarafı: `bilgisayar/src/Arsiv.cs` (`DiskArsiv`: kök\müşteri\grup\ad.pdf, klasörler harf farkı gözetmeden
   eşleşir, aynı ad → " 1"; `Pdf`: JPEG'lerden A4 sayfalı PDF). Kök varsayılanı `%OneDrive%\Modalt Uretim`.
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.

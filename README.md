@@ -33,6 +33,12 @@ Bilgisayardaki Çıktı her PDF'i OneDrive klasöründe `Müşteri\Grup\Ad.pdf` 
 varsa `Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. Aynı anda sayfaları A4'e sığdırıp yazdırır. Yüklenemeyenler telefonda
 kalır, sonra tekrar yüklenir. Kayıt klasörü bilgisayardaki Çıktı penceresinde değiştirilebilir.
 
+## Tara ve yazdır: kaydetmeden
+
+Çıktı → **Tara ve yazdır**: Google'ın tarayıcısı hemen açılır. Taranan sayfalar görünür (dokununca 90° döner);
+kopya ve rengi seçip **Yazdır**'a bas. Sayfalar hiçbir yere kaydedilmez, OneDrive'a gitmez; iş bitince telefondan da silinir.
+PDF yazdırmayla aynı yoldan gider: telefon yazıcının Wi-Fi'ındaysa doğrudan, değilse bilgisayar üzerinden.
+
 ## Wi-Fi olmadan: iş bilgisayarı üzerinden
 
 Telefon yazıcının Wi-Fi ağında değilse (mobil veri, başka telefonun interneti) iş, yazıcının bağlı olduğu bilgisayardaki **Çıktı** programıyla yazdırılır. Telefon ile bilgisayar internet üzerinden, şifreli konuşur.

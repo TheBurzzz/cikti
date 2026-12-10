@@ -86,6 +86,7 @@ import com.cikti.app.tarama.TaramaModeli.Adim
 import com.cikti.app.tarama.TaramaModeli.Durum
 import com.cikti.app.tarama.TaramaModeli.KlasorDurumu
 import com.cikti.app.tarama.TaramaSayfasi
+import com.cikti.app.tarama.TaranmisSayfalar
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /** Ana ekrandaki büyük "Tara" kartı. */
@@ -206,6 +207,67 @@ fun TaramaEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit)
                 TextButton(onClick = {
                     silSor = false
                     t.vazgec()
+                }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { silSor = false }) { Text("Devam et") } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Tara ve yazdır (kaydetmeden)
+
+/** Ana ekrandan taranan sayfalar: tek dokunuşla döndürme, kopya, renk ve Yazdır. Hiçbir yere kaydedilmez. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaraYazdirEkrani(model: AnaModel, activity: ComponentActivity) {
+    val t = model.taraYazdir
+    val s = t.sayfalar
+    val renkler = MaterialTheme.colorScheme
+    var silSor by remember { mutableStateOf(false) }
+    val geriDon: () -> Unit = {
+        if (t.yazdirildi || s.bos) model.taraYazdirKapat() else silSor = true
+    }
+    BackHandler(onBack = geriDon)
+    LaunchedEffect(Unit) { model.durumlariKontrolEt() }
+
+    Scaffold(
+        containerColor = renkler.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = geriDon) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri") }
+                },
+                title = { Text("Tara ve yazdır") },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = renkler.background),
+            )
+        },
+        bottomBar = {
+            YazdirmaPaneli(model, t.kopya, { t.kopya = it }, t.renkli, { t.renkli = it }, s.sayfaSayisi) {
+                model.taramayiYazdir()
+            }
+        },
+    ) { ic ->
+        Column(
+            Modifier.fillMaxSize().padding(ic).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column {
+                Text("${s.sayfaSayisi} sayfa tarandı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Kaydedilmez, sadece yazdırılır", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+            }
+            SayfaIzgarasi(s)
+        }
+    }
+    YazdirmaPenceresi(model, activity, tamam = { model.taraYazdirKapat() }, tekrar = { model.taramayiYazdir() })
+    if (silSor) {
+        AlertDialog(
+            onDismissRequest = { silSor = false },
+            title = { Text("Taranan sayfalar silinsin mi?") },
+            text = { Text("Yazdırılmadı.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    silSor = false
+                    model.taraYazdirKapat()
                 }) { Text("Sil") }
             },
             dismissButton = { TextButton(onClick = { silSor = false }) { Text("Devam et") } },
@@ -377,10 +439,10 @@ private fun MusteriSecici(t: TaramaModeli) {
 private fun AdSor(t: TaramaModeli, vazgec: () -> Unit) {
     val renkler = MaterialTheme.colorScheme
     Column {
-        Text("${t.sayfaSayisi} sayfa tarandı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("${t.son.sayfaSayisi} sayfa tarandı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text("${t.musteri} › ${t.grup}", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
     }
-    SayfaIzgarasi(t)
+    SayfaIzgarasi(t.son)
 
     val odak = remember { FocusRequester() }
     OutlinedTextField(
@@ -411,7 +473,7 @@ private fun AdSor(t: TaramaModeli, vazgec: () -> Unit) {
 
 /** Taranan sayfalar; sayfaya ya da ↻ tuşuna bir dokunuş saat yönünde 90° döndürür. */
 @Composable
-private fun SayfaIzgarasi(t: TaramaModeli) {
+private fun SayfaIzgarasi(t: TaranmisSayfalar) {
     val renkler = MaterialTheme.colorScheme
     val n = t.kucukler.size
     (0 until n).chunked(3).forEach { satir ->

@@ -29,6 +29,7 @@ import com.cikti.app.guncelleme.Guncelleme
 import com.cikti.app.guncelleme.GuncellemeBilgisi
 import com.cikti.app.kopru.Anahtarlar
 import com.cikti.app.kopru.BilgisayarKanali
+import com.cikti.app.tarama.TaraYazdir
 import com.cikti.app.tarama.TaramaModeli
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -36,6 +37,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanner
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import com.cikti.app.yazici.BulunanYazici
 import com.cikti.app.yazici.IppIstemci
 import com.cikti.app.yazici.SistemYazdirma
@@ -43,9 +45,11 @@ import com.cikti.app.yazici.Yazdirici
 import com.cikti.app.yazici.YaziciAgi
 import com.cikti.app.yazici.YaziciBulucu
 import com.cikti.app.yazici.YaziciOzellikleri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -57,7 +61,11 @@ sealed interface Ekran {
     data object Yazici : Ekran
     data object Ayarlar : Ekran
     data object Tarama : Ekran
+    data object TaraYazdir : Ekran
 }
+
+/** Sayfaları yazdıran ekranlar (yazıcı seçildikten sonra bunlara dönülür). */
+private fun Ekran?.yazdirmaEkrani(): Boolean = this == Ekran.Onizleme || this == Ekran.TaraYazdir
 
 data class SayfaDurumu(val sayfa: Sayfa, val secili: Boolean = true, val onizleme: ImageBitmap? = null)
 
@@ -106,6 +114,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         when (ekran) {
             Ekran.Ana -> Unit
             Ekran.Onizleme -> belgeyiKapat()
+            Ekran.TaraYazdir -> taraYazdirKapat()
             else -> ekran = gecmis.removeLastOrNull() ?: Ekran.Ana
         }
     }
@@ -146,6 +155,9 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
 
     /** Tara → OneDrive'a kaydet → yazdır. */
     val tarama = TaramaModeli(uygulama, ayarlar, viewModelScope) { bilgisayarSurumu }
+
+    /** Tara ve yazdır: kaydetmeden, sadece kâğıda. */
+    val taraYazdir = TaraYazdir(uygulama, viewModelScope)
     private var sonYoklama = 0L
 
     // Ayarlar
@@ -167,6 +179,8 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
 
     init {
         guncellemeDenetle(sessiz = true)
+        // Önceki açılıştan kalmış taranmış sayfa dosyaları.
+        viewModelScope.launch(Cizim.dispatcher) { Cizim.kilit.withLock { taraYazdir.dosyalariSil() } }
     }
 
     // ---------------- Belge ----------------
@@ -266,33 +280,89 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         }
         ayarlar.renkli = renkli
         val adet = kopya
-        yazdirmaIsi = viewModelScope.launch {
-            yazdirma = YazdirmaDurumu.Hazirlaniyor(0, secili.size)
-            val sonuc = Yazdirici(app, ayarlar).yazdir(secili, adet, renkli, belgeAdi.ifBlank { "Çıktı" }) { a ->
-                val d = when (a) {
-                    is Yazdirici.Asama.Hazirlaniyor -> YazdirmaDurumu.Hazirlaniyor(a.sayfa, a.toplam)
-                    is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde, a.bilgisayara)
-                    Yazdirici.Asama.Bekleniyor -> YazdirmaDurumu.Bekleniyor
-                }
-                ana.post { if (yazdirmaIsi?.isActive == true) yazdirma = d }
+        yazdirmaIsi = viewModelScope.launch { yazdirIc(secili, adet) }
+    }
+
+    /** Seçili sayfaları yazdırır (yazıcıya doğrudan ya da bilgisayar üzerinden); durumu [yazdirma]'ya yazar. */
+    private suspend fun yazdirIc(secili: List<Sayfa>, adet: Int) {
+        yazdirma = YazdirmaDurumu.Hazirlaniyor(0, secili.size)
+        val sonuc = Yazdirici(app, ayarlar).yazdir(secili, adet, renkli, belgeAdi.ifBlank { "Çıktı" }) { a ->
+            val d = when (a) {
+                is Yazdirici.Asama.Hazirlaniyor -> YazdirmaDurumu.Hazirlaniyor(a.sayfa, a.toplam)
+                is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde, a.bilgisayara)
+                Yazdirici.Asama.Bekleniyor -> YazdirmaDurumu.Bekleniyor
             }
-            yazici = ayarlar.yazici
-            yazdirma = when (sonuc) {
-                is Yazdirici.Sonuc.Basarili -> {
-                    val c = sonuc.bilgisayar
-                    if (c != null) {
-                        sonYoklama = System.currentTimeMillis()
-                        if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
-                        bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
-                        YazdirmaDurumu.Basarili(secili.size * adet, c.bilgisayar.ifBlank { "bilgisayar" })
-                    } else {
-                        yaziciDurumu = YaziciDurumu.Hazir(null)
-                        YazdirmaDurumu.Basarili(secili.size * adet)
+            ana.post { if (yazdirmaIsi?.isActive == true) yazdirma = d }
+        }
+        yazici = ayarlar.yazici
+        yazdirma = when (sonuc) {
+            is Yazdirici.Sonuc.Basarili -> {
+                val c = sonuc.bilgisayar
+                if (c != null) {
+                    sonYoklama = System.currentTimeMillis()
+                    if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
+                    bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
+                    YazdirmaDurumu.Basarili(secili.size * adet, c.bilgisayar.ifBlank { "bilgisayar" })
+                } else {
+                    yaziciDurumu = YaziciDurumu.Hazir(null)
+                    YazdirmaDurumu.Basarili(secili.size * adet)
+                }
+            }
+            is Yazdirici.Sonuc.Hata -> YazdirmaDurumu.Hata(sonuc.mesaj, sonuc.yedekOner)
+        }
+    }
+
+    // ---------------- Tara ve yazdır ----------------
+
+    /** Ana ekrandaki tarayıcı kapandı: sayfa varsa "Tara ve yazdır" ekranı açılır. */
+    fun taraYazdirBasla(sonuc: GmsDocumentScanningResult?) {
+        if (taraYazdir.al(sonuc, ayarlar.renkli)) git(Ekran.TaraYazdir)
+    }
+
+    /** Taranan sayfaları (döndürülmüş halleriyle) hiçbir yere kaydetmeden yazdırır. */
+    fun taramayiYazdir() {
+        val t = taraYazdir
+        val n = t.sayfalar.sayfaSayisi
+        if (n == 0 || yazdirmaIsi?.isActive == true) return
+        if (ayarlar.yazici == null && ayarlar.bilgisayar == null) {
+            git(Ekran.Yazici)
+            return
+        }
+        ayarlar.renkli = t.renkli
+        val adet = t.kopya
+        val renk = t.renkli
+        yazdirmaIsi = viewModelScope.launch {
+            yazdirma = YazdirmaDurumu.Hazirlaniyor(0, n)
+            val yeni = try {
+                val dosyalar = t.dosyalar()
+                withContext(Cizim.dispatcher) {
+                    Cizim.kilit.withLock {
+                        belge?.kapat()
+                        belge = null
+                        BelgeYukleyici.resimlerden("Tarama", dosyalar)
                     }
                 }
-                is Yazdirici.Sonuc.Hata -> YazdirmaDurumu.Hata(sonuc.mesaj, sonuc.yedekOner)
+            } catch (e: Throwable) {
+                if (e is CancellationException && !isActive) throw e
+                yazdirma = YazdirmaDurumu.Hata("Sayfalar hazırlanamadı.", false)
+                return@launch
             }
+            belge = yeni
+            belgeAdi = yeni.ad
+            sayfalar.clear()
+            sayfalar.addAll(yeni.sayfalar.map { SayfaDurumu(it) })
+            kopya = adet
+            renkli = renk
+            yazdirIc(yeni.sayfalar, adet)
+            if (yazdirma is YazdirmaDurumu.Basarili) t.yazdirildi = true
         }
+    }
+
+    /** Tara ve yazdır bitti ya da vazgeçildi: sayfalar silinir, ana ekrana dönülür. */
+    fun taraYazdirKapat() {
+        belgeyiKapat()
+        taraYazdir.sayfalar.temizle()
+        viewModelScope.launch(Cizim.dispatcher) { Cizim.kilit.withLock { taraYazdir.dosyalariSil() } }
     }
 
     /** Telefonun kendi yazdırma ekranıyla (yedek yol). */
@@ -390,7 +460,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
                 sonYoklama = 0L
                 bilgisayarDurumu = BilgisayarDurumu.Bilinmiyor
                 bilgisayarYokla()
-                if (ekran == Ekran.Yazici && gecmis.lastOrNull() == Ekran.Onizleme) geri()
+                if (ekran == Ekran.Yazici && gecmis.lastOrNull().yazdirmaEkrani()) geri()
             }
             .addOnFailureListener { e ->
                 Toast.makeText(app, "QR kodu okunamadı: ${e.message}", Toast.LENGTH_LONG).show()
@@ -466,7 +536,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         kontrolIsi?.cancel()
         yaziciyiKontrolEt()
         // Yazdırmaya çalışırken yazıcı seçmeye gelindiyse, seçince sayfalara dön.
-        if (ekran == Ekran.Yazici && gecmis.lastOrNull() == Ekran.Onizleme) geri()
+        if (ekran == Ekran.Yazici && gecmis.lastOrNull().yazdirmaEkrani()) geri()
     }
 
     fun testSayfasi() {
