@@ -1,11 +1,12 @@
 {
-  "surum": "1.5",
-  "kod": 6,
-  "apk": "apk/Cikti-v1.5.apk",
-  "boyut": 2819150,
-  "sha256": "c787e0b6668c552545b52f2c8cf5ddf623084b07ea52f52433ed55dae13fca15",
+  "surum": "1.6",
+  "kod": 7,
+  "apk": "apk/Cikti-v1.6.apk",
+  "boyut": 3536680,
+  "sha256": "d0af6ef9d894870963914fea46134fd70359b283297ef0da8e1089f93feaf63f",
   "notlar": [
-    "Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi",
-    "Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle"
+    "Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır",
+    "Taranan görüntüler galeriye kaydedilmez",
+    "Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir"
   ]
 }

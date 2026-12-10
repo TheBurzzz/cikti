@@ -21,6 +21,16 @@ PDF'te dikey ve yatay sayfalar karışık olsa da her sayfa kâğıda tam oturur
 
 Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaşılamazsa telefonun kendi yazdırma ekranıyla (yine doğru yönde) yazdırmak da mümkün.
 
+## Tara: OneDrive'a kaydet ve yazdır
+
+1. Çıktı → **Tara**. **Müşteri** ve **Grup** yaz; bilgisayardaki OneDrive klasörlerinden öneriler çıkar.
+2. **Taramaya başla**: Google'ın tarayıcısı açılır (kenar bulma, kırpma, döndürme, birden çok sayfa). Görüntüler galeriye kaydedilmez.
+3. Bitince **PDF adı**nı yaz → **Kaydet ve yazdır**.
+
+Bilgisayardaki Çıktı PDF'i OneDrive klasöründe `Müşteri\Grup\Ad.pdf` olarak kaydeder (klasör yoksa açar, aynı adda dosya varsa
+`Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. Aynı anda sayfaları A4'e sığdırıp yazdırır. Gönderilemeyen taramalar
+telefonda saklanır, ana ekrandan tekrar gönderilir. Kayıt klasörü bilgisayardaki Çıktı penceresinde değiştirilebilir.
+
 ## Wi-Fi olmadan: iş bilgisayarı üzerinden
 
 Telefon yazıcının Wi-Fi ağında değilse (mobil veri, başka telefonun interneti) iş, yazıcının bağlı olduğu bilgisayardaki **Çıktı** programıyla yazdırılır. Telefon ile bilgisayar internet üzerinden, şifreli konuşur.

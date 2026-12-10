@@ -1,4 +1,4 @@
-surum=1.5
-boyut=158208
-sha256=62f2ee354d85c2990df84a07609e4166f02f9f719a3fb1c3f527badef9c8e0eb
-notlar=Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi · Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle
+surum=1.6
+boyut=170496
+sha256=c73147859dad3b6c8ca5642041c1bd7742de9fac1d12e4a8f5fd37e949a315c2
+notlar=Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır · Taranan görüntüler galeriye kaydedilmez · Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir

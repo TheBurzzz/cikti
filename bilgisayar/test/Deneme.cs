@@ -107,13 +107,14 @@ namespace Cikti
             public SahteYazici(string k) { klasor = k; }
             public string Ad { get { return "Sahte Yazıcı"; } }
             public bool Var { get { return true; } }
-            public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli)
+            public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
             {
                 Directory.CreateDirectory(klasor);
                 for (int i = 0; i < sayfalar.Count; i++)
                     File.WriteAllBytes(Path.Combine(klasor, "is" + Sayac + "-sayfa" + (i + 1) + ".jpg"), sayfalar[i]);
                 Sayac++;
-                Console.WriteLine("YAZDIRILDI: " + isAdi + " · " + sayfalar.Count + " sayfa × " + kopya + " · renkli=" + renkli);
+                Console.WriteLine("YAZDIRILDI: " + isAdi + " · " + sayfalar.Count + " sayfa × " + kopya + " · renkli=" + renkli
+                    + (sigdir != null ? " · sığdır " + (sigdir.Sola ? "sola" : "sağa") + " " + sigdir.KenarMm + " mm" : ""));
             }
         }
 
@@ -122,8 +123,15 @@ namespace Cikti
             var a = new Anahtarlar(Taban64Url.Coz(gizliB64));
             string son = "";
             var yazici = new SahteYazici(klasor);
+            // Taramalar klasor\arsiv altına kaydedilir (OneDrive yerine).
+            string arsivKok = Path.Combine(klasor, "arsiv");
+            Directory.CreateDirectory(Path.Combine(arsivKok, "LYKKA", "CIRCUS"));
+            Directory.CreateDirectory(Path.Combine(arsivKok, "SORGENFRI", "ANNEMONE"));
+            // Klasör listesi büyük olsun (cevap ek olarak gitsin).
+            for (int i = 0; i < 300; i++) Directory.CreateDirectory(Path.Combine(arsivKok, "BUYUK MUSTERI", Guid.NewGuid().ToString("N")));
             var alici = new Alici(new Ntfy("Cikti-deneme", sunucu), delegate { return a; }, delegate { return yazici; },
-                delegate { return son; }, delegate (string s) { son = s; }, "DENEME-PC", "0.0.1");
+                new DiskArsiv(delegate { return arsivKok; }),
+                delegate { return son; }, delegate (string s) { son = s; }, "DENEME-PC", "1.6");
             alici.DurumDegisti += delegate { Console.WriteLine("DURUM: " + alici.DurumMetni); };
             alici.IsBitti += delegate (IsKaydi k) { Console.WriteLine("İŞ: " + k.Ad + " " + k.Durum); };
             alici.Baslat();

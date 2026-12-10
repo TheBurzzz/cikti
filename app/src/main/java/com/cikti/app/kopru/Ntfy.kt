@@ -95,6 +95,21 @@ class Ntfy(private val sunucu: String = "https://ntfy.sh", private val ajan: Str
         return false
     }
 
+    /** Bir mesajın ekini indirir. */
+    fun indir(url: String): ByteArray {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("User-Agent", ajan)
+        }
+        try {
+            if (c.responseCode !in 200..299) throw NtfyHatasi(c.responseCode, "")
+            return c.inputStream.use { it.readBytes() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
     /** Konudaki mesajları bekletmeden çeker. */
     fun yokla(konu: String, since: String): List<JSONObject> {
         val adres = "$sunucu/$konu/json?poll=1&since=" + URLEncoder.encode(since, "UTF-8")

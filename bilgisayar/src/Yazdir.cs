@@ -54,7 +54,7 @@ namespace Cikti
             return Varsayilan();
         }
 
-        public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli)
+        public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
         {
             var akislar = new List<MemoryStream>();
             var resimler = new List<Image>();
@@ -64,7 +64,11 @@ namespace Cikti
                 {
                     var m = new MemoryStream(s);
                     akislar.Add(m);
-                    resimler.Add(Image.FromStream(m));
+                    Image r = Image.FromStream(m);
+                    // Taramada yatay sayfa dikey kâğıda döndürülür (telefondaki "yatay sayfaları çevir" ayarıyla).
+                    if (sigdir != null && r.Width > r.Height)
+                        r.RotateFlip(sigdir.Sola ? RotateFlipType.Rotate270FlipNone : RotateFlipType.Rotate90FlipNone);
+                    resimler.Add(r);
                 }
                 using (var pd = new PrintDocument())
                 {
@@ -98,7 +102,10 @@ namespace Cikti
                         // Çizim, yazdırılabilir alanın köşesinden başlar: kâğıdın tamamını kaplamak için sert kenarlar kadar geri kaydır.
                         Rectangle kagit = e.PageBounds;
                         float hx = e.PageSettings.HardMarginX, hy = e.PageSettings.HardMarginY;
-                        g.DrawImage(r, new RectangleF(-hx, -hy, kagit.Width, kagit.Height));
+                        if (sigdir == null)
+                            g.DrawImage(r, new RectangleF(-hx, -hy, kagit.Width, kagit.Height));
+                        else
+                            g.DrawImage(r, Sigdir(sigdir, r.Width, r.Height, kagit.Width, kagit.Height, -hx, -hy));
                         sira++;
                         e.HasMorePages = sira < toplam;
                     };
@@ -110,6 +117,19 @@ namespace Cikti
                 foreach (Image r in resimler) r.Dispose();
                 foreach (MemoryStream m in akislar) m.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Taranmış sayfanın kâğıttaki yeri (kâğıt birimiyle): yatay sayfa döndürülmüş sayılır,
+        /// kenar boşlukları içinde en büyük boyda ve ortada. Döndürme, resim çizilmeden önce yapılır.
+        /// </summary>
+        public static RectangleF Sigdir(Sigdirma s, int resimG, int resimY, float kagitG, float kagitY, float ox, float oy)
+        {
+            float kenar = s.KenarMm / 25.4f * 100f; // kâğıt birimi: inçin yüzde biri
+            float alanG = Math.Max(1, kagitG - 2 * kenar), alanY = Math.Max(1, kagitY - 2 * kenar);
+            float olcek = Math.Min(alanG / resimG, alanY / resimY);
+            float g = resimG * olcek, y = resimY * olcek;
+            return new RectangleF(ox + kenar + (alanG - g) / 2, oy + kenar + (alanY - y) / 2, g, y);
         }
     }
 }

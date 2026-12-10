@@ -22,8 +22,8 @@ android {
         applicationId = "com.cikti.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     signingConfigs {
@@ -76,6 +76,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Bilgisayarla eşleştirmede QR okuma (Google'ın kod okuyucusu; kamera izni gerekmez).
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Belge tarama (Google'ın tarayıcı ekranı: kenar bulma, kırpma, döndürme; galeriye kaydetmez, kamera izni gerekmez).
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

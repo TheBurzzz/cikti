@@ -1,2 +1,3 @@
-Bilgisayardaki Çıktı: her zaman görünen Güncellemeye bak düğmesi
-Bilgisayardaki Çıktı: eşleştirme kodunu tekrar gizlemek için Gizle
+Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır
+Taranan görüntüler galeriye kaydedilmez
+Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir

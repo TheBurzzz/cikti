@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO.Compression;
+using System.IO;
 using System.Text;
 using System.Threading;
 using Cikti.Kopru;
@@ -11,7 +13,15 @@ namespace Cikti
     {
         string Ad { get; }
         bool Var { get; }
-        void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli);
+        /// <summary>[sigdir] null ise sayfalar kâğıdın tamamını kaplar (telefonda A4'e oturtulmuş); değilse taramadır, sığdırılır.</summary>
+        void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir);
+    }
+
+    /// <summary>Taramaları kâğıda sığdırma ayarı (telefondaki yatay sayfa yönü ve kenar boşluğu).</summary>
+    internal sealed class Sigdirma
+    {
+        public bool Sola = true;
+        public float KenarMm = 5;
     }
 
     internal sealed class IsKaydi
@@ -25,8 +35,10 @@ namespace Cikti
 
     /// <summary>
     /// ntfy konusunu dinler, telefondan gelen şifreli işleri yazdırır ve telefona cevap yollar.
-    /// Mesaj türleri (başlıktaki "tur"): "yokla" (durum sorusu), "parca" (iş paketinin bir dilimi;
-    /// ntfy ek sınırı 2 MB olduğu için iş dilimlere bölünür), "is" (tek parça iş), "iptal".
+    /// Mesaj türleri (başlıktaki "tur"): "yokla" (durum sorusu), "klasorler" (müşteri/grup klasörleri sorusu),
+    /// "parca" (iş paketinin bir dilimi; ntfy ek sınırı 2 MB olduğu için iş dilimlere bölünür), "iptal".
+    /// Birleşen paket "is" (telefonda A4'e oturtulmuş sayfalar: yazdır) ya da "tarama" (taranmış sayfalar:
+    /// PDF yapıp müşteri\grup klasörüne kaydet ve sığdırarak yazdır) olur.
     /// </summary>
     internal sealed class Alici
     {
@@ -42,6 +54,7 @@ namespace Cikti
         readonly Ntfy ntfy;
         readonly Func<Anahtarlar> anahtarlar;
         readonly Func<IYazici> yazici;
+        readonly IArsiv arsiv;
         readonly Func<string> sonMesajOku;
         readonly Action<string> sonMesajYaz;
         readonly string bilgisayarAdi;
@@ -74,12 +87,13 @@ namespace Cikti
             public DateTime Son;
         }
 
-        public Alici(Ntfy ntfy, Func<Anahtarlar> anahtarlar, Func<IYazici> yazici,
+        public Alici(Ntfy ntfy, Func<Anahtarlar> anahtarlar, Func<IYazici> yazici, IArsiv arsiv,
             Func<string> sonMesajOku, Action<string> sonMesajYaz, string bilgisayarAdi, string surum)
         {
             this.ntfy = ntfy;
             this.anahtarlar = anahtarlar;
             this.yazici = yazici;
+            this.arsiv = arsiv;
             this.sonMesajOku = sonMesajOku;
             this.sonMesajYaz = sonMesajYaz;
             this.bilgisayarAdi = bilgisayarAdi;
@@ -213,6 +227,11 @@ namespace Cikti
                 if (yas <= 60) Cevapla(a, no, "hazir", "", 0);
                 return;
             }
+            if (tur == "klasorler")
+            {
+                if (yas <= 60) KlasorleriGonder(a, no);
+                return;
+            }
             if (tur == "iptal")
             {
                 lock (kilit) iptaller[no] = DateTime.UtcNow;
@@ -229,7 +248,7 @@ namespace Cikti
                     return;
                 }
             }
-            if (tur != "is") return;
+            if (tur != "is" && tur != "tarama") return;
             if (yas > EnEskiIsSaniye)
             {
                 Kayit.Yaz("Eski iş yazdırılmadı (" + (int)yas + " sn): " + Json.Metin(p.Baslik, "ad"));
@@ -332,7 +351,11 @@ namespace Cikti
                     foreach (var kv in iptaller) if ((DateTime.UtcNow - kv.Value).TotalMinutes > 30) eskiler.Add(kv.Key);
                     foreach (string k in eskiler) iptaller.Remove(k);
                 }
-                try { Yazdir(b); }
+                try
+                {
+                    if (Json.Metin(b.Paket.Baslik, "tur") == "tarama") Tarama(b);
+                    else Yazdir(b);
+                }
                 finally { yazdiriliyor = false; }
             }
         }
@@ -359,7 +382,7 @@ namespace Cikti
                 if (b.Paket.Parcalar.Count == 0) throw new Exception("işte sayfa yok");
                 IYazici y = yazici();
                 if (y == null || !y.Var) throw new Exception("bilgisayarda seçili yazıcı bulunamadı");
-                y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli);
+                y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, null);
                 kayit.Basarili = true;
                 kayit.Durum = "yazdırıldı";
                 Kayit.Yaz("Yazdırıldı: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
@@ -376,7 +399,103 @@ namespace Cikti
             if (o != null) try { o(kayit); } catch { }
         }
 
+        /// <summary>Müşteri klasörleri ve grupları: her satır "müşteri \t grup \t grup…", UTF-8, gzip.</summary>
+        void KlasorleriGonder(Anahtarlar a, string no)
+        {
+            var sb = new StringBuilder();
+            string kok = null;
+            try
+            {
+                kok = arsiv != null ? arsiv.Kok : null;
+                if (kok != null)
+                {
+                    foreach (var m in arsiv.Klasorler())
+                    {
+                        sb.Append(m.Key);
+                        foreach (string g in m.Value) sb.Append('\t').Append(g);
+                        sb.Append('\n');
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Kayit.Yaz("Klasör listesi hazırlanamadı: " + ex.Message);
+            }
+            var bellek = new MemoryStream();
+            using (var gz = new GZipStream(bellek, CompressionLevel.Optimal, true))
+            {
+                byte[] b = Encoding.UTF8.GetBytes(sb.ToString());
+                gz.Write(b, 0, b.Length);
+            }
+            var ek = new Dictionary<string, object> { { "kok", kok != null ? Path.GetFileName(kok.TrimEnd('\\')) : "" } };
+            Cevapla(a, no, kok != null ? "klasorler" : "hata", kok != null ? "" : "Bilgisayarda taramaların kaydedileceği klasör seçili değil.",
+                0, ek, new List<byte[]> { bellek.ToArray() });
+        }
+
+        /// <summary>Tarama: PDF'i müşteri\grup klasörüne kaydet, istendiyse sığdırarak yazdır.</summary>
+        void Tarama(BekleyenIs b)
+        {
+            Anahtarlar a = anahtarlar();
+            Dictionary<string, object> h = b.Paket.Baslik;
+            string musteri = Json.Metin(h, "musteri") ?? "", grup = Json.Metin(h, "grup") ?? "", ad = Json.Metin(h, "ad") ?? "Tarama";
+            int kopya = (int)Math.Max(1, Math.Min(20, Json.Sayi(h, "kopya", 1)));
+            bool renkli = Json.Mantik(h, "renkli");
+            bool yazdir = Json.Mantik(h, "yazdir");
+            var sigdir = new Sigdirma { Sola = Json.Metin(h, "yon") != "saga", KenarMm = Math.Max(0, Math.Min(25, Json.Sayi(h, "kenar", 5))) };
+            var kayit = new IsKaydi { Zaman = DateTime.Now, Ad = ad, Sayfa = yazdir ? b.Paket.Parcalar.Count * kopya : 0 };
+
+            string yol = null, kayitHata = null, yazdirmaHata = null;
+            try
+            {
+                if (b.Paket.Parcalar.Count == 0) throw new Exception("taramada sayfa yok");
+                if (arsiv == null) throw new Exception("kaydedilecek yer yok");
+                yol = arsiv.Kaydet(musteri, grup, ad, Pdf.Jpeglerden(b.Paket.Parcalar));
+                Kayit.Yaz("Kaydedildi: " + yol);
+            }
+            catch (Exception ex)
+            {
+                kayitHata = ex.Message;
+                Kayit.Yaz("Tarama kaydedilemedi: " + musteri + "/" + grup + "/" + ad + ": " + ex);
+            }
+            if (yazdir)
+            {
+                try
+                {
+                    IYazici y = yazici();
+                    if (y == null || !y.Var) throw new Exception("bilgisayarda seçili yazıcı bulunamadı");
+                    y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, sigdir);
+                    Kayit.Yaz("Tarama yazdırıldı: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
+                }
+                catch (Exception ex)
+                {
+                    yazdirmaHata = ex.Message;
+                    Kayit.Yaz("Tarama yazdırılamadı: " + ad + ": " + ex);
+                }
+            }
+
+            kayit.Basarili = kayitHata == null && yazdirmaHata == null;
+            kayit.Durum = kayit.Basarili
+                ? (yazdir ? "kaydedildi, yazdırıldı" : "kaydedildi")
+                : "hata: " + (kayitHata ?? yazdirmaHata);
+            var ek = new Dictionary<string, object>
+            {
+                { "kayit", yol ?? "" },
+                { "kayitHata", kayitHata ?? "" },
+                { "yazdirildi", yazdir && yazdirmaHata == null },
+                { "yazdirmaHata", yazdirmaHata ?? "" },
+            };
+            Cevapla(a, b.No, kayit.Basarili ? "tamam" : "hata", kayitHata ?? yazdirmaHata ?? "", kayit.Sayfa, ek, null);
+            Action<IsKaydi> o = IsBitti;
+            if (o != null) try { o(kayit); } catch { }
+        }
+
         void Cevapla(Anahtarlar a, string no, string durum, string mesaj, int sayfa)
+        {
+            Cevapla(a, no, durum, mesaj, sayfa, null, null);
+        }
+
+        /// <summary>Cevap küçükse metin, büyükse (ntfy'nin 4 KB mesaj sınırı) şifreli ek olarak gider.</summary>
+        void Cevapla(Anahtarlar a, string no, string durum, string mesaj, int sayfa, Dictionary<string, object> ek, List<byte[]> parcalar)
         {
             try
             {
@@ -394,8 +513,11 @@ namespace Cikti
                     { "surum", surum },
                     { "zaman", (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds },
                 };
-                byte[] zarf = Zarf.Kapat(a, new Paket(baslik, null).Yaz());
-                ntfy.MetinGonder(a.YanitKonusu, Convert.ToBase64String(zarf));
+                if (ek != null) foreach (var kv in ek) baslik[kv.Key] = kv.Value;
+                byte[] zarf = Zarf.Kapat(a, new Paket(baslik, parcalar).Yaz());
+                string metin = Convert.ToBase64String(zarf);
+                if (metin.Length <= 3800) ntfy.MetinGonder(a.YanitKonusu, metin);
+                else ntfy.DosyaGonder(a.YanitKonusu, zarf, "cevap.ck");
             }
             catch (Exception ex)
             {

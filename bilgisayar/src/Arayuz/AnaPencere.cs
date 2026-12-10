@@ -26,6 +26,11 @@ namespace Cikti
         readonly Label yaziciBaslik = new Label();
         readonly ComboBox yaziciSecim = new ComboBox();
 
+        readonly Kart arsivKart = new Kart();
+        readonly Label arsivBaslik = new Label();
+        readonly Label arsivYol = new Label();
+        readonly LinkLabel arsivDegistir = new LinkLabel();
+
         readonly Kart telefonKart = new Kart();
         readonly Label telefonBaslik = new Label();
         readonly PictureBox qr = new PictureBox();
@@ -79,6 +84,15 @@ namespace Cikti
             {
                 if (!yukleniyor && yaziciSecim.SelectedItem != null) baglam.Ayar.Yazici = (string)yaziciSecim.SelectedItem;
             };
+
+            Controls.Add(arsivKart);
+            Etiket(arsivKart, arsivBaslik, "Taramaların kaydedildiği yer", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
+            Etiket(arsivKart, arsivYol, "", Tema.Yazi(9f), Tema.Soluk, 18, 38);
+            arsivYol.AutoSize = false;
+            arsivYol.AutoEllipsis = true;
+            arsivYol.Size = new Size(P(372), P(20));
+            Bag(arsivKart, arsivDegistir, "Değiştir", 0, 12);
+            arsivDegistir.LinkClicked += delegate { ArsivSec(); };
 
             Controls.Add(telefonKart);
             Etiket(telefonKart, telefonBaslik, "", Tema.Yari(10f), Tema.YaziRengi, 18, 12);
@@ -208,6 +222,12 @@ namespace Cikti
             float y = 84;
             durumKart.Bounds = Kutu(16, y, 408, 68); y += 68 + 12;
             yaziciKart.Bounds = Kutu(16, y, 408, 84); y += 84 + 12;
+            string kok = baglam.Ayar.Arsiv;
+            bool kokVar = !string.IsNullOrEmpty(kok) && System.IO.Directory.Exists(kok);
+            arsivYol.Text = kokVar ? kok : "Seçilmedi: telefondan taranan belgeler kaydedilemez";
+            arsivYol.ForeColor = kokVar ? Tema.Soluk : Tema.Uyari;
+            arsivKart.Bounds = Kutu(16, y, 408, 68); y += 68 + 12;
+            arsivDegistir.Location = new Point(arsivKart.Width - arsivDegistir.Width - P(18), P(12));
             float telefonY = qrGorunsun ? 316 : 70;
             telefonKart.Bounds = Kutu(16, y, 408, telefonY); y += telefonY + 12;
             yeniKod.Location = new Point(telefonKart.Width - yeniKod.Width - P(18), P(12));
@@ -230,6 +250,21 @@ namespace Cikti
         }
 
         Rectangle Kutu(float x, float y, float g, float h) { return new Rectangle(P(x), P(y), P(g), P(h)); }
+
+        void ArsivSec()
+        {
+            using (var d = new FolderBrowserDialog())
+            {
+                d.Description = "Müşteri klasörlerinin olduğu klasörü seç (ör. OneDrive içindeki üretim klasörü).";
+                d.ShowNewFolderButton = false;
+                string kok = baglam.Ayar.Arsiv;
+                if (!string.IsNullOrEmpty(kok) && System.IO.Directory.Exists(kok)) d.SelectedPath = kok;
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                baglam.Ayar.Arsiv = d.SelectedPath;
+                Kayit.Yaz("Taramaların kaydedileceği yer: " + d.SelectedPath);
+            }
+            Yenile();
+        }
 
         /// <summary>Düğme her zaman görünür: yeni sürüm varsa "Güncelle (x)", yoksa "Güncellemeye bak".</summary>
         void GuncelleDugmesiniAyarla()

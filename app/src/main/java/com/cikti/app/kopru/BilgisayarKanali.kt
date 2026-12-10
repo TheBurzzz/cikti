@@ -1,15 +1,20 @@
 package com.cikti.app.kopru
 
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.util.Base64
 import java.util.UUID
+import java.util.zip.GZIPInputStream
 
 /**
  * Telefon tarafı protokol: durum sorma ("yokla"), iş gönderme, iptal ve cevap bekleme.
  * Bilgisayardaki Çıktı (bilgisayar/src/Alici.cs) ile aynı kuralları kullanır. Android'e bağlı değildir.
  *
- * İş, başlığı "tur":"is" olan bir [Paket]tir (sayfalar JPEG). ntfy'nin ek sınırı (2 MB) yüzünden
+ * İş, başlığı "tur":"is" (A4'e oturtulmuş sayfalar: yazdır) ya da "tarama" (taranmış sayfalar: müşteri/grup
+ * klasörüne PDF olarak kaydet ve yazdır) olan bir [Paket]tir (sayfalar JPEG). ntfy'nin ek sınırı (2 MB) yüzünden
  * paketin baytları [PARCA_BOYU]'luk dilimlere bölünür; her dilim ayrı şifreli bir "parca" ekidir.
+ * Büyük cevaplar (klasör listesi) ek olarak gelir.
  */
 class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy()) {
 
@@ -21,7 +26,18 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         val yaziciVar: Boolean,
         val bilgisayar: String,
         val surum: String,
+        /** Tarama: kaydedilen yer ("MÜŞTERİ › GRUP › AD.pdf") ya da kaydetme hatası. */
+        val kayit: String = "",
+        val kayitHata: String = "",
+        val yazdirildi: Boolean = false,
+        val yazdirmaHata: String = "",
+        /** Klasör listesi: kök klasörün adı ve sıkıştırılmış liste. */
+        val kok: String = "",
+        val parcalar: List<ByteArray> = emptyList(),
     )
+
+    /** Bilgisayardaki kök klasörde bir müşteri klasörü ve içindeki grup klasörleri. */
+    data class MusteriKlasoru(val ad: String, val gruplar: List<String>)
 
     /** Bilgisayara "orada mısın" der; [sureMs] içinde cevap gelmezse null. */
     fun yokla(sureMs: Long = 12_000, devam: () -> Boolean = { true }): Cevap? {
@@ -52,6 +68,56 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
             .put("sayfa", sayfalar.size)
             .put("dpi", dpi)
             .put("zaman", System.currentTimeMillis())
+        return paketGonder(baslik, sayfalar, ilerleme)
+    }
+
+    /**
+     * Taramayı gönderir: bilgisayar sayfalardan PDF yapıp kök\[musteri]\[grup]\[ad].pdf olarak kaydeder,
+     * [yazdir] ise sayfaları A4'e sığdırarak ([yon] "sola"/"saga", [kenarMm]) yazdırır.
+     */
+    fun taramaGonder(
+        no: String,
+        musteri: String,
+        grup: String,
+        ad: String,
+        kopya: Int,
+        renkli: Boolean,
+        yazdir: Boolean,
+        yon: String,
+        kenarMm: Float,
+        sayfalar: List<ByteArray>,
+        ilerleme: ((Long, Long) -> Unit)? = null,
+    ): Long {
+        val baslik = JSONObject()
+            .put("tur", "tarama")
+            .put("no", no)
+            .put("musteri", musteri)
+            .put("grup", grup)
+            .put("ad", ad)
+            .put("kopya", kopya)
+            .put("renkli", renkli)
+            .put("yazdir", yazdir)
+            .put("yon", yon)
+            .put("kenar", kenarMm.toDouble())
+            .put("sayfa", sayfalar.size)
+            .put("zaman", System.currentTimeMillis())
+        return paketGonder(baslik, sayfalar, ilerleme)
+    }
+
+    /** Bilgisayardaki müşteri ve grup klasörlerini sorar. */
+    fun klasorler(sureMs: Long = 15_000, devam: () -> Boolean = { true }): Pair<String, List<MusteriKlasoru>> {
+        val no = UUID.randomUUID().toString()
+        val t = metinGonder(JSONObject().put("tur", "klasorler").put("no", no).put("zaman", System.currentTimeMillis()))
+        val c = cevapBekle(no, baslangic(t), sureMs, devam)
+            ?: throw IOException("Bilgisayar cevap vermedi")
+        if (c.durum != "klasorler") throw IOException(c.mesaj.ifBlank { "Klasörler alınamadı" })
+        val sikisik = c.parcalar.firstOrNull() ?: return c.kok to emptyList()
+        val metin = GZIPInputStream(ByteArrayInputStream(sikisik)).use { it.readBytes() }.toString(Charsets.UTF_8)
+        return c.kok to klasorListesiCoz(metin)
+    }
+
+    private fun paketGonder(baslik: JSONObject, sayfalar: List<ByteArray>, ilerleme: ((Long, Long) -> Unit)?): Long {
+        val no = baslik.getString("no")
         val zarflar = parcala(Paket(baslik, sayfalar).yaz(), no)
         val toplam = zarflar.sumOf { it.size.toLong() }
         var giden = 0L
@@ -96,8 +162,9 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
 
     private fun cevapCoz(m: JSONObject, no: String): Cevap? {
         if (m.optString("event") != "message") return null
-        val zarf = runCatching { Base64.getDecoder().decode(m.optString("message", "").trim()) }.getOrNull() ?: return null
-        val b = runCatching { Paket.oku(Zarf.ac(a, zarf)).baslik }.getOrNull() ?: return null
+        val zarf = zarfiAl(m) ?: return null
+        val p = runCatching { Paket.oku(Zarf.ac(a, zarf)) }.getOrNull() ?: return null
+        val b = p.baslik
         if (b.optString("tur") != "cevap" || b.optString("no") != no) return null
         return Cevap(
             durum = b.optString("durum"),
@@ -107,7 +174,26 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
             yaziciVar = b.optBoolean("yaziciVar", true),
             bilgisayar = b.optString("bilgisayar"),
             surum = b.optString("surum"),
+            kayit = b.optString("kayit"),
+            kayitHata = b.optString("kayitHata"),
+            yazdirildi = b.optBoolean("yazdirildi", false),
+            yazdirmaHata = b.optString("yazdirmaHata"),
+            kok = b.optString("kok"),
+            parcalar = p.parcalar,
         )
+    }
+
+    /** Cevap metin (base64) ya da ek olarak gelir; ek ham zarf ya da (ntfy'nin büyük metni eke çevirdiği) base64 olabilir. */
+    private fun zarfiAl(m: JSONObject): ByteArray? {
+        val ek = m.optJSONObject("attachment")
+        if (ek != null) {
+            val url = ek.optString("url")
+            if (url.isBlank()) return null
+            val veri = runCatching { ntfy.indir(url) }.getOrNull() ?: return null
+            if (veri.isNotEmpty() && veri[0].toInt() == 1) return veri
+            return runCatching { Base64.getDecoder().decode(String(veri, Charsets.US_ASCII).trim()) }.getOrNull()
+        }
+        return runCatching { Base64.getDecoder().decode(m.optString("message", "").trim()) }.getOrNull()
     }
 
     private fun metinGonder(baslik: JSONObject): Long? =
@@ -119,6 +205,24 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         const val EN_COK_PARCA = 12
 
         fun yeniNo(): String = UUID.randomUUID().toString()
+
+        /** Klasör listesi: her satır "müşteri TAB grup TAB grup…". */
+        fun klasorListesiCoz(metin: String): List<MusteriKlasoru> =
+            metin.split('\n').filter { it.isNotBlank() }.map { satir ->
+                val p = satir.split('\t')
+                MusteriKlasoru(p[0], p.drop(1).filter { it.isNotBlank() })
+            }
+
+        /** "1.10" > "1.9" gibi sürüm karşılaştırması. */
+        fun surumKarsilastir(a: String, b: String): Int {
+            val x = a.split('.').map { it.toIntOrNull() ?: 0 }
+            val y = b.split('.').map { it.toIntOrNull() ?: 0 }
+            for (i in 0 until maxOf(x.size, y.size)) {
+                val f = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
+                if (f != 0) return f
+            }
+            return 0
+        }
 
         /** Cevap aramaya nereden başlanacağı: sunucunun verdiği zamandan (yoksa telefon saatinden) biraz önce. */
         private fun baslangic(sunucuZamani: Long?): Long =

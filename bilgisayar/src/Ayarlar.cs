@@ -31,6 +31,7 @@ namespace Cikti
         string gizli = "";
         string yazici = "";
         string sonMesaj = "";
+        string arsiv = "";
         bool eslesti;
         DateTime sonKayit = DateTime.MinValue;
 
@@ -51,6 +52,7 @@ namespace Cikti
                         else if (k == "yazici") a.yazici = v;
                         else if (k == "sonMesaj") a.sonMesaj = v;
                         else if (k == "eslesti") a.eslesti = v == "1";
+                        else if (k == "arsiv") a.arsiv = v;
                     }
                 }
             }
@@ -136,6 +138,20 @@ namespace Cikti
             set { lock (kilit) yazici = value ?? ""; Kaydet(); }
         }
 
+        /// <summary>Taramaların kaydedildiği kök klasör (müşteri klasörlerinin olduğu yer). Boşsa OneDrive'dan tahmin edilir.</summary>
+        public string Arsiv
+        {
+            get
+            {
+                lock (kilit)
+                {
+                    if (!string.IsNullOrEmpty(arsiv)) return arsiv;
+                }
+                return DiskArsiv.VarsayilanKok();
+            }
+            set { lock (kilit) arsiv = value ?? ""; Kaydet(); }
+        }
+
         public bool Eslesti
         {
             get { lock (kilit) return eslesti; }
@@ -180,6 +196,7 @@ namespace Cikti
                     sb.Append("yazici=").Append(yazici).Append("\r\n");
                     sb.Append("sonMesaj=").Append(sonMesaj).Append("\r\n");
                     sb.Append("eslesti=").Append(eslesti ? "1" : "0").Append("\r\n");
+                    sb.Append("arsiv=").Append(arsiv).Append("\r\n");
                     metin = sb.ToString();
                 }
                 Directory.CreateDirectory(Klasor);

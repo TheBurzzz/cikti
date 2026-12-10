@@ -41,6 +41,7 @@ namespace Cikti
                 new Ntfy("Cikti/" + Program.Surum),
                 delegate { return Ayar.Anahtarlar; },
                 delegate { return new WindowsYazici(WindowsYazici.Sec(Ayar.Yazici)); },
+                new DiskArsiv(delegate { return Ayar.Arsiv; }),
                 delegate { return Ayar.SonMesaj; },
                 Ayar.SonMesajYaz,
                 Environment.MachineName,

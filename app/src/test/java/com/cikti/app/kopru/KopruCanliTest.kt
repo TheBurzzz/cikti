@@ -57,4 +57,39 @@ class KopruCanliTest {
         k.iptal(no3)
         assertNull("iptal edilen iş yazdırıldı", k.cevapBekle(no3, s3, 8_000))
     }
+
+    /** Tarama: klasör listesi (büyük cevap ek olarak gelir), müşteri/grup klasörüne PDF kaydı ve yazdırma. */
+    @Test
+    fun taramaKaydedilirVeYazdirilir() {
+        val k = kanal()
+        assumeTrue(k != null)
+        k!!
+        val (kok, liste) = k.klasorler(sureMs = 20_000)
+        assertEquals("arsiv", kok)
+        assertEquals(listOf("CIRCUS"), liste.first { it.ad == "LYKKA" }.gruplar)
+        assertEquals(300, liste.first { it.ad == "BUYUK MUSTERI" }.gruplar.size)
+
+        val dikey = javaClass.getResourceAsStream("/tarama-dikey.jpg")!!.readBytes()
+        val yatay = javaClass.getResourceAsStream("/tarama-yatay.jpg")!!.readBytes()
+        fun tara(musteri: String, grup: String, ad: String, yazdir: Boolean = true): BilgisayarKanali.Cevap {
+            val no = BilgisayarKanali.yeniNo()
+            val s = k.taramaGonder(no, musteri, grup, ad, 1, false, yazdir, "sola", 5f, listOf(dikey, yatay))
+            return k.cevapBekle(no, s, 30_000) ?: throw AssertionError("taramaya cevap gelmedi: $ad")
+        }
+
+        // Var olan klasörler harf farkı gözetmeden bulunur.
+        val c1 = tara("lykka", "circus", "CAROLINNE")
+        assertEquals("tamam", c1.durum)
+        assertEquals("LYKKA › CIRCUS › CAROLINNE.pdf", c1.kayit)
+        assertTrue(c1.yazdirildi)
+        assertEquals(2, c1.sayfa)
+        // Aynı ad: " 1" eklenir.
+        assertEquals("LYKKA › CIRCUS › CAROLINNE 1.pdf", tara("LYKKA", "CIRCUS", "CAROLINNE.pdf").kayit)
+        // Türkçe İ ile yazılan müşteri, var olan klasöre gider.
+        assertEquals("SORGENFRI › ANNEMONE › FARIAM.pdf", tara("SORGENFRİ", "annemone", "FARIAM").kayit)
+        // Yeni müşteri ve grup klasörü açılır; yazdırmadan yalnız kayıt.
+        val c4 = tara("YENİ MÜŞTERİ", "GRUP 1", "DENEME", yazdir = false)
+        assertEquals("YENİ MÜŞTERİ › GRUP 1 › DENEME.pdf", c4.kayit)
+        assertTrue(!c4.yazdirildi)
+    }
 }

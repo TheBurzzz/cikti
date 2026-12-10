@@ -23,6 +23,11 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   1.1.0 kurulumu, ayarları (eşleştirme) ve kısayolları yeni adlara taşır. Tek kopya ve komut olayının adları
   (`Local\CiktiAlici_*`) bilerek değişmedi. `bilgisayar/CiktiAlici.exe`, 1.0.0'ın güncelleyicisi o adresten
   indirdiği için `Cikti.exe`'nin kopyası olarak durur. Program iş yokken kendiliğinden güncellenir (2 saatte bir bakar).
+- `tarama/` + `ui/Tarama.kt`: Tara → müşteri/grup klasörüne PDF (OneDrive) + yazdır. Tarama ML Kit Document Scanner
+  (`play-services-mlkit-document-scanner`, galeriye kaydetmez). Sayfalar 200 dpi (A4'e göre) JPEG yapılıp bilgisayara
+  "tarama" işi olarak gider; gönderilemeyenler `files/taramalar/` içinde saklanır (`TaramaDeposu`).
+  Bilgisayar tarafı: `bilgisayar/src/Arsiv.cs` (`DiskArsiv`: kök\müşteri\grup\ad.pdf, klasörler harf farkı gözetmeden
+  eşleşir, aynı ad → " 1"; `Pdf`: JPEG'lerden A4 sayfalı PDF). Kök varsayılanı `%OneDrive%\Modalt Uretim`.
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.
 - `ui/`: Compose ekranları. Durum `AnaModel`'de.
 
@@ -36,8 +41,11 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
 - QR: `CIKTI1:<32 bayt gizli, base64url>`. Türetmeler HMAC-SHA256(gizli, ...): `cikti-konu` → konu `ck-` + base32[0:26]
   (cevaplar `konu-y`), `cikti-sifre` → AES-256-CBC anahtarı, `cikti-dogrulama` → HMAC anahtarı.
 - Zarf: `01 | IV16 | AES-CBC-PKCS7 | HMAC-SHA256(önceki her şey)`. Paket: 4 bayt BE başlık uzunluğu + JSON başlık + her parça (4 bayt uzunluk + veri).
-- Telefon → `konu`: `yokla`, `iptal` (base64 metin), `parca` (ek, `is.ck`). İş paketi (`tur: is`, sayfalar JPEG) 2.000.000
-  baytlık dilimlere bölünür, her dilim ayrı zarf. Bilgisayar → `konu-y`: `cevap` (`hazir`/`yazdirildi`/`hata`/`eski`).
+- Telefon → `konu`: `yokla`, `klasorler`, `iptal` (base64 metin), `parca` (ek, `is.ck`). İş paketi (`tur: is` = A4'e
+  oturtulmuş sayfalar, ya da `tur: tarama` = taranmış sayfalar + musteri/grup/ad/kopya/renkli/yazdir/yon/kenar) 2.000.000
+  baytlık dilimlere bölünür, her dilim ayrı zarf. Bilgisayar → `konu-y`: `cevap` (`hazir`/`yazdirildi`/`hata`/`eski`;
+  taramada `tamam` + kayit/kayitHata/yazdirildi/yazdirmaHata; `klasorler` + gzip'li "müşteri TAB grup…" satırları).
+  Cevap 3800 karakteri aşarsa ek (`cevap.ck`, ham zarf) olarak gider; telefon ekleri indirip açar.
 - ntfy.sh ücretsiz sınırları (IP başına): günde 250 mesaj, ek başına 2 MiB, 3 saatte toplam 20 MiB ek, istek kovası 60 (5 sn'de 1).
   Telefon cevabı akışla bekler (yoklama döngüsü yok); `since` sunucunun yayın zamanından alınır. Bilgisayar iş yaşını
   sunucu saatine göre hesaplar (`open`/`keepalive` olayları), 180 sn'den eski işi basmaz, iptal için 1,5 sn bekler.

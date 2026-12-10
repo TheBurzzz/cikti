@@ -15,5 +15,6 @@
     <Compile Include="../src/Alici.cs" />
     <Compile Include="../src/Kayit.cs" />
     <Compile Include="../src/Ayarlar.cs" />
+    <Compile Include="../src/Arsiv.cs" />
   </ItemGroup>
 </Project>

@@ -62,6 +62,22 @@ class Ayarlar(context: Context) {
         get() = p.getString("pc_ad", null)
         set(v) = p.edit().putString("pc_ad", v).apply()
 
+    /** Tarama formunda son yazılan müşteri ve grup (bir sonraki taramada hazır gelsin). */
+    var sonMusteri: String
+        get() = p.getString("t_musteri", "") ?: ""
+        set(v) = p.edit().putString("t_musteri", v).apply()
+    var sonGrup: String
+        get() = p.getString("t_grup", "") ?: ""
+        set(v) = p.edit().putString("t_grup", v).apply()
+
+    /** Bilgisayardan son alınan klasör listesi ("müşteri TAB grup…" satırları) ve kök klasörün adı. */
+    var klasorListesi: String
+        get() = p.getString("t_klasorler", "") ?: ""
+        set(v) = p.edit().putString("t_klasorler", v).apply()
+    var klasorKoku: String
+        get() = p.getString("t_kok", "") ?: ""
+        set(v) = p.edit().putString("t_kok", v).apply()
+
     /** Kâğıt kenarında bırakılan boşluk (mm). */
     var kenarMm: Float
         get() = p.getFloat("kenar", 5f)

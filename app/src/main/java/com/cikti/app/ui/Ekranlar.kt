@@ -103,6 +103,7 @@ fun Uygulama(model: AnaModel, activity: ComponentActivity) {
         Ekran.Onizleme -> OnizlemeEkrani(model, activity, geri)
         Ekran.Yazici -> YaziciEkrani(model, activity, geri)
         Ekran.Ayarlar -> AyarlarEkrani(model, activity, geri)
+        Ekran.Tarama -> TaramaEkrani(model, activity, geri)
     }
 }
 
@@ -134,27 +135,27 @@ private fun AnaEkran(model: AnaModel, activity: ComponentActivity) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             GuncellemeSeridi(model, activity)
+            BekleyenTaramalar(model)
             YolKarti(model) {
                 model.git(Ekran.Yazici)
             }
+            TaraKarti(model, activity)
             Card(
                 onClick = { secici.launch(arrayOf("application/pdf", "image/*")) },
-                modifier = Modifier.fillMaxWidth().height(170.dp),
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = renkler.primary, contentColor = renkler.onPrimary),
+                colors = CardDefaults.cardColors(containerColor = renkler.primaryContainer, contentColor = renkler.onPrimaryContainer),
             ) {
-                Column(
-                    Modifier.fillMaxSize().padding(20.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(52.dp).clip(CircleShape).background(renkler.onPrimary.copy(alpha = 0.18f)),
+                        Modifier.size(48.dp).clip(CircleShape).background(renkler.onPrimaryContainer.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(28.dp))
+                        Icon(painterResource(R.drawable.ic_yazici), contentDescription = null, modifier = Modifier.size(26.dp))
                     }
+                    Spacer(Modifier.width(16.dp))
                     Column {
-                        Text("PDF seç ve yazdır", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("PDF seç ve yazdır", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text("PDF ya da resim", style = MaterialTheme.typography.bodyMedium)
                     }
                 }

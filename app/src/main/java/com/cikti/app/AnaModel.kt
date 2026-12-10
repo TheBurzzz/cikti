@@ -29,6 +29,7 @@ import com.cikti.app.guncelleme.Guncelleme
 import com.cikti.app.guncelleme.GuncellemeBilgisi
 import com.cikti.app.kopru.Anahtarlar
 import com.cikti.app.kopru.BilgisayarKanali
+import com.cikti.app.tarama.TaramaModeli
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -55,6 +56,7 @@ sealed interface Ekran {
     data object Onizleme : Ekran
     data object Yazici : Ekran
     data object Ayarlar : Ekran
+    data object Tarama : Ekran
 }
 
 data class SayfaDurumu(val sayfa: Sayfa, val secili: Boolean = true, val onizleme: ImageBitmap? = null)
@@ -136,7 +138,14 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         private set
     val bilgisayarEslesti: Boolean get() = bilgisayarDurumu != BilgisayarDurumu.Eslesmedi
     val bilgisayarAdi: String? get() = ayarlar.bilgisayarAdi
+
+    /** Bilgisayardaki Çıktı'nın sürümü (son yoklamadan); taramayı kaydedebilmesi için 1.6 ya da yenisi gerekir. */
+    var bilgisayarSurumu: String? = null
+        private set
     private var yoklamaIsi: Job? = null
+
+    /** Tara → OneDrive'a kaydet → yazdır. */
+    val tarama = TaramaModeli(uygulama, ayarlar, viewModelScope) { bilgisayarSurumu }
     private var sonYoklama = 0L
 
     // Ayarlar
@@ -273,6 +282,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
                     val c = sonuc.bilgisayar
                     if (c != null) {
                         sonYoklama = System.currentTimeMillis()
+                        if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
                         bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
                         YazdirmaDurumu.Basarili(secili.size * adet, c.bilgisayar.ifBlank { "bilgisayar" })
                     } else {
@@ -341,6 +351,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
                 BilgisayarDurumu.CevapYok
             } else {
                 sonYoklama = System.currentTimeMillis()
+                if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
                 if (c.bilgisayar.isNotBlank()) ayarlar.bilgisayarAdi = c.bilgisayar
                 BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
             }
