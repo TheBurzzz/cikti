@@ -23,9 +23,11 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   1.1.0 kurulumu, ayarları (eşleştirme) ve kısayolları yeni adlara taşır. Tek kopya ve komut olayının adları
   (`Local\CiktiAlici_*`) bilerek değişmedi. `bilgisayar/CiktiAlici.exe`, 1.0.0'ın güncelleyicisi o adresten
   indirdiği için `Cikti.exe`'nin kopyası olarak durur. Program iş yokken kendiliğinden güncellenir (2 saatte bir bakar).
-- `tarama/` + `ui/Tarama.kt`: Tara → müşteri/grup klasörüne PDF (OneDrive) + yazdır. Tarama ML Kit Document Scanner
-  (`play-services-mlkit-document-scanner`, galeriye kaydetmez). Sayfalar 200 dpi (A4'e göre) JPEG yapılıp bilgisayara
-  "tarama" işi olarak gider; gönderilemeyenler `files/taramalar/` içinde saklanır (`TaramaDeposu`).
+- `tarama/` + `ui/Tarama.kt`: Tara → müşteri/grup klasörüne PDF (OneDrive) + yazdır. Müşteri listeden seçilir
+  (`TaramaModeli.EN_COK_KULLANILAN` en üstte, kalanlar alfabetik), grup açılışta boş gelir. Bir grubun modelleri taranıp
+  adlandırılarak `files/taramalar/` içinde birikir (`TaramaDeposu`); en sonda "OneDrive'a yükle" hepsini sırayla gönderir.
+  Tarama ML Kit Document Scanner (`play-services-mlkit-document-scanner`, galeriye kaydetmez); taramadan sonra her sayfa tek
+  dokunuşla döndürülür (Google'ın ekranına tuş eklenemiyor). Sayfalar 200 dpi (A4'e göre) JPEG yapılıp "tarama" işi olarak gider.
   Bilgisayar tarafı: `bilgisayar/src/Arsiv.cs` (`DiskArsiv`: kök\müşteri\grup\ad.pdf, klasörler harf farkı gözetmeden
   eşleşir, aynı ad → " 1"; `Pdf`: JPEG'lerden A4 sayfalı PDF). Kök varsayılanı `%OneDrive%\Modalt Uretim`.
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.

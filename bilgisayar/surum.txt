@@ -1,4 +1,4 @@
-surum=1.6
+surum=1.7
 boyut=170496
-sha256=c73147859dad3b6c8ca5642041c1bd7742de9fac1d12e4a8f5fd37e949a315c2
-notlar=Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır · Taranan görüntüler galeriye kaydedilmez · Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir
+sha256=bae19455478d3a733c5c112b385da278e46cfa98968bef5ab55760f59c40c690
+notlar=Tara: müşteri listeden seçilir (SORGENFRI, LYKKA, DEERBERG en üstte), grup boş gelir · Taranan sayfa tek dokunuşla döndürülür · Grubun modelleri listede birikir, en sonda hepsi birlikte OneDrive'a yüklenip yazdırılır

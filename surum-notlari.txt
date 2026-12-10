@@ -1,3 +1,3 @@
-Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır
-Taranan görüntüler galeriye kaydedilmez
-Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir
+Tara: müşteri listeden seçilir (SORGENFRI, LYKKA, DEERBERG en üstte), grup boş gelir
+Taranan sayfa tek dokunuşla döndürülür
+Grubun modelleri listede birikir, en sonda hepsi birlikte OneDrive'a yüklenip yazdırılır

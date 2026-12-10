@@ -6,12 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,15 +30,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +68,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,7 +83,7 @@ import com.cikti.app.R
 import com.cikti.app.tarama.TaramaIsi
 import com.cikti.app.tarama.TaramaModeli
 import com.cikti.app.tarama.TaramaModeli.Adim
-import com.cikti.app.tarama.TaramaModeli.Gonderim
+import com.cikti.app.tarama.TaramaModeli.Durum
 import com.cikti.app.tarama.TaramaModeli.KlasorDurumu
 import com.cikti.app.tarama.TaramaSayfasi
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -110,56 +120,31 @@ fun TaraKarti(model: AnaModel, activity: ComponentActivity) {
     }
 }
 
-/** Gönderilemeyen taramalar (bilgisayar kapalıydı, internet yoktu…): tekrar gönder ya da sil. */
+/** Ana ekranda: taranıp henüz yüklenmemiş modeller varsa hatırlatır. */
 @Composable
 fun BekleyenTaramalar(model: AnaModel) {
     val t = model.tarama
-    val liste = t.bekleyenler
-    if (liste.isEmpty() || t.gonderiyor) return
+    val n = t.bekleyenler.size
+    if (n == 0 || t.yukleniyor) return
     val renkler = MaterialTheme.colorScheme
-    var silinecek by remember { mutableStateOf<TaramaIsi?>(null) }
-    Card(colors = CardDefaults.cardColors(containerColor = renkler.errorContainer, contentColor = renkler.onErrorContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (liste.size == 1) "Gönderilemeyen tarama" else "Gönderilemeyen taramalar (${liste.size})",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            liste.forEach { b ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${b.ad}.pdf", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                        Text(
-                            "${b.musteri} › ${b.grup} · ${b.sayfaSayisi} sayfa",
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    TextButton(onClick = {
-                        t.bekleyeniGonder(b)
-                        model.git(Ekran.Tarama)
-                    }) { Text("Gönder") }
-                    IconButton(onClick = { silinecek = b }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Sil")
-                    }
-                }
+    Card(
+        onClick = { model.git(Ekran.Tarama) },
+        colors = CardDefaults.cardColors(containerColor = renkler.tertiaryContainer, contentColor = renkler.onTertiaryContainer),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_tara), contentDescription = null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Yüklenmeyi bekleyen tarama: $n", fontWeight = FontWeight.SemiBold)
+                Text(
+                    t.bekleyenler.joinToString(", ") { it.ad },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            Text("Aç", fontWeight = FontWeight.SemiBold)
         }
-    }
-    silinecek?.let { b ->
-        AlertDialog(
-            onDismissRequest = { silinecek = null },
-            title = { Text("Tarama silinsin mi?") },
-            text = { Text("${b.ad}.pdf hiçbir yere kaydedilmedi.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    t.bekleyeniSil(b)
-                    silinecek = null
-                }) { Text("Sil") }
-            },
-            dismissButton = { TextButton(onClick = { silinecek = null }) { Text("Vazgeç") } },
-        )
     }
 }
 
@@ -176,8 +161,15 @@ fun TaramaEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit)
         model.durumlariKontrolEt()
     }
     var silSor by remember { mutableStateOf(false) }
-    val geriDon: () -> Unit = { if (t.adim == Adim.Ad) silSor = true else geri() }
+    val geriDon: () -> Unit = {
+        when (t.adim) {
+            Adim.Ad -> silSor = true
+            Adim.Yukleme -> if (!t.yukleniyor) t.yuklemeyiKapat() else geri()
+            Adim.Liste -> geri()
+        }
+    }
     BackHandler(onBack = geriDon)
+    val tara: () -> Unit = { t.tarayiciyiAc(activity) { baslatici.launch(it) } }
 
     Scaffold(
         containerColor = renkler.background,
@@ -196,9 +188,12 @@ fun TaramaEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit)
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             when (t.adim) {
-                Adim.Form -> TaramaFormu(t) { t.tarayiciyiAc(activity) { baslatici.launch(it) } }
+                Adim.Liste -> ListeAdimi(t, tara)
                 Adim.Ad -> AdSor(t) { silSor = true }
-                Adim.Gonderim -> GonderimKarti(t, geri)
+                Adim.Yukleme -> YuklemeAdimi(t) {
+                    t.yeniGrup()
+                    geri()
+                }
             }
         }
     }
@@ -206,7 +201,7 @@ fun TaramaEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit)
         AlertDialog(
             onDismissRequest = { silSor = false },
             title = { Text("Taranan sayfalar silinsin mi?") },
-            text = { Text("Henüz kaydedilmedi.") },
+            text = { Text("Listeye eklenmedi.") },
             confirmButton = {
                 TextButton(onClick = {
                     silSor = false
@@ -218,139 +213,303 @@ fun TaramaEkrani(model: AnaModel, activity: ComponentActivity, geri: () -> Unit)
     }
 }
 
+// ---------------------------------------------------------------- Liste: müşteri, grup, biriken modeller
+
 @Composable
-private fun TaramaFormu(t: TaramaModeli, baslat: () -> Unit) {
+private fun ListeAdimi(t: TaramaModeli, tara: () -> Unit) {
     val renkler = MaterialTheme.colorScheme
-    OneriliAlan("Müşteri", t.musteri, { t.musteri = it }, t.musteriler)
+    MusteriSecici(t)
     OneriliAlan("Grup", t.grup, { t.grup = it }, t.gruplar)
 
-    val km = TaramaSayfasi.katla(t.musteri)
-    val musteriVar = t.musteriler.any { TaramaSayfasi.katla(it) == km }
     val kg = TaramaSayfasi.katla(t.grup)
-    val grupVar = t.gruplar.any { TaramaSayfasi.katla(it) == kg }
-    val bilgi = when {
-        t.klasorler.isEmpty() || km.isEmpty() -> null
-        !musteriVar -> "Bu adda müşteri klasörü yok, yeni açılacak."
-        kg.isNotEmpty() && !grupVar -> "Bu müşteride bu adda grup yok, yeni klasör açılacak."
-        else -> null
+    if (kg.isNotEmpty() && t.klasorler.isNotEmpty() && t.musteri.isNotBlank() && t.gruplar.none { TaramaSayfasi.katla(it) == kg }) {
+        Text("Bu müşteride bu adda grup yok, yeni klasör açılacak.", style = MaterialTheme.typography.bodySmall, color = renkler.tertiary)
     }
-    if (bilgi != null) Text(bilgi, style = MaterialTheme.typography.bodySmall, color = renkler.tertiary)
-
-    val durum = when (val d = t.klasorDurumu) {
-        KlasorDurumu.Aliniyor -> "Klasörler bilgisayardan alınıyor…"
-        is KlasorDurumu.Hata -> "Klasörler alınamadı (${d.mesaj}). Elle yazabilirsin."
-        else -> if (t.kok.isNotBlank()) "Kayıt yeri: OneDrive › ${t.kok}" else null
-    }
-    if (durum != null) Text(durum, style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
-
-    Button(
-        onClick = baslat,
-        enabled = t.musteri.isNotBlank() && t.grup.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_tara), contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Taramaya başla", fontSize = 16.sp)
-    }
-}
-
-@Composable
-private fun AdSor(t: TaramaModeli, vazgec: () -> Unit) {
-    val renkler = MaterialTheme.colorScheme
-    Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_tara), contentDescription = null, tint = renkler.primary)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("${t.sayfaSayisi} sayfa tarandı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("${t.musteri} › ${t.grup}", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
-            }
+    when (val d = t.klasorDurumu) {
+        KlasorDurumu.Aliniyor -> Text("Klasörler bilgisayardan alınıyor…", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+        is KlasorDurumu.Hata -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Klasörler alınamadı (${d.mesaj}).",
+                style = MaterialTheme.typography.bodySmall,
+                color = renkler.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { t.klasorleriYenile() }) { Text("Tekrar dene") }
+        }
+        else -> if (t.kok.isNotBlank()) {
+            Text("Kayıt yeri: OneDrive › ${t.kok}", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
         }
     }
-    val odak = remember { FocusRequester() }
-    OutlinedTextField(
-        value = t.ad,
-        onValueChange = { t.ad = it },
-        label = { Text("PDF adı") },
-        suffix = { Text(".pdf") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { t.kaydetVeGonder() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(odak),
-    )
-    LaunchedEffect(Unit) { runCatching { odak.requestFocus() } }
+
+    val hazir = t.musteri.isNotBlank() && t.grup.isNotBlank()
+    val liste = t.bekleyenler
+    if (liste.isEmpty()) {
+        Button(onClick = tara, enabled = hazir, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Icon(painterResource(R.drawable.ic_tara), contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Model tara", fontSize = 16.sp)
+        }
+        return
+    }
+
+    Text("Taranan modeller (${liste.size})", style = MaterialTheme.typography.titleSmall)
+    liste.forEach { ModelSatiri(t, it) }
+    FilledTonalButton(onClick = tara, enabled = hazir, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Icon(painterResource(R.drawable.ic_tara), contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Model tara")
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Yazdır", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         Switch(checked = t.yazdir, onCheckedChange = { t.yazdir = it })
     }
     if (t.yazdir) KopyaSecici(t.kopya) { t.kopya = it.coerceIn(1, 20) }
+    Button(onClick = { t.yukle() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        Text(
+            (if (t.yazdir) "OneDrive'a yükle ve yazdır" else "OneDrive'a yükle") + " (${liste.size})",
+            fontSize = 16.sp,
+        )
+    }
+}
+
+@Composable
+private fun ModelSatiri(t: TaramaModeli, b: TaramaIsi) {
+    val renkler = MaterialTheme.colorScheme
+    var adlandir by remember { mutableStateOf(false) }
+    var sil by remember { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${b.ad}.pdf", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${b.musteri} › ${b.grup} · ${b.sayfaSayisi} sayfa",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = renkler.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = { adlandir = true }) { Icon(Icons.Filled.Edit, contentDescription = "Adını değiştir") }
+            IconButton(onClick = { sil = true }) { Icon(Icons.Filled.Delete, contentDescription = "Sil") }
+        }
+    }
+    if (adlandir) {
+        var yeni by remember { mutableStateOf(b.ad) }
+        AlertDialog(
+            onDismissRequest = { adlandir = false },
+            title = { Text("PDF adı") },
+            text = {
+                OutlinedTextField(
+                    value = yeni,
+                    onValueChange = { yeni = it },
+                    singleLine = true,
+                    suffix = { Text(".pdf") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        t.yenidenAdlandir(b, yeni)
+                        adlandir = false
+                    },
+                    enabled = TaramaSayfasi.adTemizle(yeni).isNotEmpty(),
+                ) { Text("Kaydet") }
+            },
+            dismissButton = { TextButton(onClick = { adlandir = false }) { Text("Vazgeç") } },
+        )
+    }
+    if (sil) {
+        AlertDialog(
+            onDismissRequest = { sil = false },
+            title = { Text("${b.ad}.pdf silinsin mi?") },
+            text = { Text("Henüz yüklenmedi.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    t.sil(b)
+                    sil = false
+                }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { sil = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+/** Müşteri yazılmaz, bilgisayardaki klasörlerden seçilir: sık kullanılanlar en üstte. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MusteriSecici(t: TaramaModeli) {
+    var acik by remember { mutableStateOf(false) }
+    val liste = t.musteriler
+    val ust = t.sikKullanilanSayisi
+    ExposedDropdownMenuBox(expanded = acik && liste.isNotEmpty(), onExpandedChange = { acik = it }) {
+        OutlinedTextField(
+            value = t.musteri,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text("Müşteri") },
+            placeholder = { Text(if (liste.isEmpty()) "Liste bilgisayardan bekleniyor" else "Seç") },
+            singleLine = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = acik) },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+        )
+        ExposedDropdownMenu(expanded = acik && liste.isNotEmpty(), onDismissRequest = { acik = false }) {
+            liste.forEachIndexed { i, m ->
+                if (i == ust && ust > 0) HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(m, fontWeight = if (i < ust) FontWeight.SemiBold else FontWeight.Normal) },
+                    onClick = {
+                        if (TaramaSayfasi.katla(m) != TaramaSayfasi.katla(t.musteri)) t.grup = ""
+                        t.musteri = m
+                        acik = false
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Taramadan sonra: sayfalar ve ad
+
+@Composable
+private fun AdSor(t: TaramaModeli, vazgec: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    Column {
+        Text("${t.sayfaSayisi} sayfa tarandı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("${t.musteri} › ${t.grup}", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+    }
+    SayfaIzgarasi(t)
+
+    val odak = remember { FocusRequester() }
+    OutlinedTextField(
+        value = t.ad,
+        onValueChange = { t.ad = it },
+        label = { Text("PDF adı (model)") },
+        suffix = { Text(".pdf") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { t.listeyeEkle() }),
+        modifier = Modifier.fillMaxWidth().focusRequester(odak),
+    )
+    LaunchedEffect(Unit) { runCatching { odak.requestFocus() } }
 
     Button(
-        onClick = { t.kaydetVeGonder() },
-        enabled = TaramaSayfasi.adTemizle(t.ad).isNotEmpty(),
+        onClick = { t.listeyeEkle() },
+        enabled = TaramaSayfasi.adTemizle(t.ad).isNotEmpty() && !t.ekleniyor,
         modifier = Modifier.fillMaxWidth().height(56.dp),
     ) {
-        Text(if (t.yazdir) "Kaydet ve yazdır" else "Kaydet", fontSize = 16.sp)
+        if (t.ekleniyor) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = renkler.onPrimary)
+            Spacer(Modifier.width(10.dp))
+        }
+        Text("Listeye ekle", fontSize = 16.sp)
     }
     TextButton(onClick = vazgec, modifier = Modifier.fillMaxWidth()) { Text("Vazgeç") }
 }
 
+/** Taranan sayfalar; sayfaya ya da ↻ tuşuna bir dokunuş saat yönünde 90° döndürür. */
 @Composable
-private fun GonderimKarti(t: TaramaModeli, bitti: () -> Unit) {
+private fun SayfaIzgarasi(t: TaramaModeli) {
     val renkler = MaterialTheme.colorScheme
-    val g = t.gonderim
-    val is_ = t.gonderilen
-    Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (is_ != null) {
-                Text("${is_.ad}.pdf", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("${is_.musteri} › ${is_.grup}", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
-            }
-            when (g) {
-                Gonderim.Hazirlaniyor -> {
-                    Text("Sayfalar hazırlanıyor…")
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                is Gonderim.Gonderiliyor -> {
-                    Text("Bilgisayara gönderiliyor")
-                    LinearProgressIndicator(progress = { g.yuzde / 100f }, modifier = Modifier.fillMaxWidth())
-                    Text("%${g.yuzde}", color = renkler.onSurfaceVariant)
-                }
-                Gonderim.Bekleniyor -> {
-                    Text(if (is_?.yazdir == true) "Bilgisayar kaydediyor ve yazdırıyor…" else "Bilgisayar kaydediyor…")
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                is Gonderim.Bitti -> {
-                    SonucSatiri(true, "OneDrive'a kaydedildi", g.kayit)
-                    if (g.yazdir) {
-                        SonucSatiri(
-                            g.yazdirildi,
-                            if (g.yazdirildi) "Yazdırıldı" else "Yazdırılamadı",
-                            if (g.yazdirildi) "${g.sayfa} sayfa" else g.yazdirmaHata,
+    val n = t.kucukler.size
+    (0 until n).chunked(3).forEach { satir ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            satir.forEach { i ->
+                Box(
+                    Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                        .background(renkler.surfaceContainerHigh)
+                        .clickable { t.dondur(i) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val b = t.kucukler.getOrNull(i)
+                    if (b != null) {
+                        Image(
+                            bitmap = b,
+                            contentDescription = "Sayfa ${i + 1}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(6.dp)
+                                .graphicsLayer { rotationZ = t.donusler.getOrElse(i) { 0 }.toFloat() },
                         )
+                    } else {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                    Text(
+                        "${i + 1}",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp)).background(renkler.surface.copy(alpha = 0.85f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                    FilledTonalIconButton(
+                        onClick = { t.dondur(i) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(36.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_dondur), contentDescription = "Döndür", modifier = Modifier.size(20.dp))
                     }
                 }
-                is Gonderim.Hata -> SonucSatiri(false, "Gönderilemedi", g.mesaj)
+            }
+            repeat(3 - satir.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Yükleme
+
+@Composable
+private fun YuklemeAdimi(t: TaramaModeli, bitti: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    val liste = t.yuklenenler
+    val hepsiTamam = liste.isNotEmpty() && liste.all { t.durumlar[it.no] is Durum.Tamam }
+    Text(
+        when {
+            t.yukleniyor -> "Yükleniyor…"
+            hepsiTamam -> "Hepsi OneDrive'a yüklendi"
+            else -> "Bazıları yüklenemedi"
+        },
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    liste.forEach { b ->
+        Card(colors = CardDefaults.cardColors(containerColor = renkler.surfaceContainerLow)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${b.ad}.pdf", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                when (val d = t.durumlar[b.no]) {
+                    null, Durum.Sirada -> Text("Sırada", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
+                    is Durum.Gonderiliyor -> {
+                        Text("Bilgisayara gönderiliyor %${d.yuzde}", style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                    Durum.Bekleniyor -> {
+                        Text(
+                            if (t.yazdir) "Bilgisayar kaydediyor ve yazdırıyor…" else "Bilgisayar kaydediyor…",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    is Durum.Tamam -> {
+                        SonucSatiri(true, "Kaydedildi", d.kayit)
+                        if (d.yazdir) {
+                            SonucSatiri(d.yazdirildi, if (d.yazdirildi) "Yazdırıldı" else "Yazdırılamadı", if (d.yazdirildi) "" else d.yazdirmaHata)
+                        }
+                    }
+                    is Durum.Hata -> SonucSatiri(false, "Yüklenemedi", d.mesaj)
+                }
             }
         }
     }
-    when (g) {
-        is Gonderim.Bitti -> {
-            Button(onClick = { t.yeniTarama() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text("Yeni tarama", fontSize = 16.sp)
+    if (t.yukleniyor) return
+    if (hepsiTamam) {
+        Button(onClick = { t.yeniGrup() }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Yeni grup tara", fontSize = 16.sp) }
+        OutlinedButton(onClick = bitti, modifier = Modifier.fillMaxWidth()) { Text("Bitti") }
+    } else {
+        if (t.bekleyenler.isNotEmpty()) {
+            Button(onClick = { t.yukle() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Tekrar yükle (${t.bekleyenler.size})", fontSize = 16.sp)
             }
-            OutlinedButton(onClick = bitti, modifier = Modifier.fillMaxWidth()) { Text("Bitti") }
         }
-        is Gonderim.Hata -> {
-            if (g.saklandi && is_ != null) {
-                Button(onClick = { t.bekleyeniGonder(is_) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text("Tekrar gönder", fontSize = 16.sp)
-                }
-            }
-            OutlinedButton(onClick = bitti, modifier = Modifier.fillMaxWidth()) { Text("Sonra") }
-        }
-        else -> Unit
+        OutlinedButton(onClick = { t.yuklemeyiKapat() }, modifier = Modifier.fillMaxWidth()) { Text("Listeye dön") }
     }
 }
 
@@ -362,11 +521,11 @@ private fun SonucSatiri(tamam: Boolean, baslik: String, ayrinti: String) {
             if (tamam) Icons.Filled.CheckCircle else Icons.Filled.Warning,
             contentDescription = null,
             tint = if (tamam) Yesil else renkler.error,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         Column {
-            Text(baslik, fontWeight = FontWeight.SemiBold)
+            Text(baslik, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
             if (ayrinti.isNotBlank()) Text(ayrinti, style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
         }
     }
@@ -392,7 +551,7 @@ private fun OneriliAlan(etiket: String, deger: String, degisti: (String) -> Unit
             label = { Text(etiket) },
             singleLine = true,
             trailingIcon = { if (oneriler.isNotEmpty()) ExposedDropdownMenuDefaults.TrailingIcon(expanded = gorunur) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable),
         )
         ExposedDropdownMenu(expanded = gorunur, onDismissRequest = { acik = false }) {

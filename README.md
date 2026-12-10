@@ -23,13 +23,15 @@ Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaş�
 
 ## Tara: OneDrive'a kaydet ve yazdır
 
-1. Çıktı → **Tara**. **Müşteri** ve **Grup** yaz; bilgisayardaki OneDrive klasörlerinden öneriler çıkar.
-2. **Taramaya başla**: Google'ın tarayıcısı açılır (kenar bulma, kırpma, döndürme, birden çok sayfa). Görüntüler galeriye kaydedilmez.
-3. Bitince **PDF adı**nı yaz → **Kaydet ve yazdır**.
+1. Çıktı → **Tara**. **Müşteri**yi listeden seç (SORGENFRI, LYKKA, DEERBERG en üstte), **Grup**u yaz.
+2. **Model tara**: Google'ın tarayıcısı açılır (kenar bulma, kırpma, birden çok sayfa). Görüntüler galeriye kaydedilmez.
+3. Taranan sayfalar görünür; bir sayfaya dokununca 90° döner. **PDF adı**nı (model) yaz → **Listeye ekle**.
+4. Gruptaki diğer modeller için 2–3'ü tekrarla; müşteri ve grup aynı kalır.
+5. Hepsi bitince **OneDrive'a yükle ve yazdır**.
 
-Bilgisayardaki Çıktı PDF'i OneDrive klasöründe `Müşteri\Grup\Ad.pdf` olarak kaydeder (klasör yoksa açar, aynı adda dosya varsa
-`Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. Aynı anda sayfaları A4'e sığdırıp yazdırır. Gönderilemeyen taramalar
-telefonda saklanır, ana ekrandan tekrar gönderilir. Kayıt klasörü bilgisayardaki Çıktı penceresinde değiştirilebilir.
+Bilgisayardaki Çıktı her PDF'i OneDrive klasöründe `Müşteri\Grup\Ad.pdf` olarak kaydeder (klasör yoksa açar, aynı adda dosya
+varsa `Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. Aynı anda sayfaları A4'e sığdırıp yazdırır. Yüklenemeyenler telefonda
+kalır, sonra tekrar yüklenir. Kayıt klasörü bilgisayardaki Çıktı penceresinde değiştirilebilir.
 
 ## Wi-Fi olmadan: iş bilgisayarı üzerinden
 

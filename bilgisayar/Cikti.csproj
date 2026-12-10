@@ -14,7 +14,7 @@
     <Company>Şamil Yeşil</Company>
     <Copyright>Created by Şamil Yeşil</Copyright>
     <!-- Telefondaki Çıktı ile aynı sürüm numarası: ../yayinla.sh build.gradle.kts'teki versionName'den yazar. -->
-    <Version>1.6</Version>
+    <Version>1.7</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>

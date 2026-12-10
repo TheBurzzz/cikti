@@ -1,12 +1,12 @@
 {
-  "surum": "1.6",
-  "kod": 7,
-  "apk": "apk/Cikti-v1.6.apk",
-  "boyut": 3536680,
-  "sha256": "d0af6ef9d894870963914fea46134fd70359b283297ef0da8e1089f93feaf63f",
+  "surum": "1.7",
+  "kod": 8,
+  "apk": "apk/Cikti-v1.7.apk",
+  "boyut": 3570172,
+  "sha256": "7de8ffc0fefcd4e73ae6e873b87dafd6951f2fa7be9ef02a03cff07b3f0237ac",
   "notlar": [
-    "Tara: telefon kamerasıyla tara, müşteri/grup klasörüne OneDrive'a kaydet ve yazdır",
-    "Taranan görüntüler galeriye kaydedilmez",
-    "Bilgisayardaki Çıktı'da taramaların kaydedileceği klasör seçilebilir"
+    "Tara: müşteri listeden seçilir (SORGENFRI, LYKKA, DEERBERG en üstte), grup boş gelir",
+    "Taranan sayfa tek dokunuşla döndürülür",
+    "Grubun modelleri listede birikir, en sonda hepsi birlikte OneDrive'a yüklenip yazdırılır"
   ]
 }
