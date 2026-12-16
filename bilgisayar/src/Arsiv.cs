@@ -20,7 +20,7 @@ namespace Cikti
     }
 
     /// <summary>
-    /// Diskteki klasöre (OneDrive'ın eşitlediği klasör) kaydeder; OneDrive dosyayı kendisi yükler.
+    /// Diskteki klasöre (OneDrive'ın eşitlediği klasör) kaydeder; OneDrive dosyayı kendisi yükler (kapalıysa başlatılır).
     /// Var olan müşteri/grup klasörü büyük-küçük harf ve Türkçe harf farkı gözetmeden bulunur
     /// (ör. "CAROLINNE" yazılınca "CAROLİNNE" klasörü kullanılır). Aynı adda PDF varsa " 1", " 2"... eklenir.
     /// </summary>
@@ -57,6 +57,7 @@ namespace Cikti
             var sonuc = new List<KeyValuePair<string, List<string>>>();
             string k = Kok;
             if (k == null) return sonuc;
+            OneDrive.GerekirseBaslat(k); // telefonda Tara açıldı: birazdan kaydedilecek
             foreach (string m in AltKlasorler(k))
                 sonuc.Add(new KeyValuePair<string, List<string>>(m, AltKlasorler(Path.Combine(k, m))));
             return sonuc;
@@ -89,6 +90,7 @@ namespace Cikti
         {
             string k = Kok;
             if (k == null) throw new Exception("taramaların kaydedileceği klasör bulunamadı (bilgisayardaki Çıktı'da OneDrive klasörünü seç)");
+            OneDrive.GerekirseBaslat(k); // kapalıysa dosya bilgisayarda kalır, yüklenmez
             string m = KlasorBul(k, Temizle(musteri, "müşteri"));
             string g = KlasorBul(Path.Combine(k, m), Temizle(grup, "grup"));
             string klasor = Path.Combine(k, m, g);

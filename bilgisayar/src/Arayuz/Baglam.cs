@@ -27,6 +27,7 @@ namespace Cikti
         readonly NotifyIcon tepsi = new NotifyIcon();
         readonly System.Windows.Forms.Timer guncellemeZamani = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer sonucZamani = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer oneDriveZamani = new System.Windows.Forms.Timer();
         AnaPencere pencere;
         bool ipucuGosterildi;
         bool guncelleniyor;
@@ -84,6 +85,16 @@ namespace Cikti
                 BakmaSonucu = null;
                 Yenile();
             };
+
+            // Sabah Windows açılınca OneDrive kendiliğinden açılmıyorsa: taramalar yüklensin diye başlat (bir kez).
+            oneDriveZamani.Interval = 60 * 1000;
+            oneDriveZamani.Tick += delegate
+            {
+                oneDriveZamani.Stop();
+                string kok = Ayar.Arsiv;
+                ThreadPool.QueueUserWorkItem(delegate { OneDrive.GerekirseBaslat(kok); });
+            };
+            oneDriveZamani.Start();
 
             guncellemeZamani.Interval = 15 * 1000;
             guncellemeZamani.Tick += delegate

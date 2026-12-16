@@ -1,12 +1,11 @@
 {
-  "surum": "1.8",
-  "kod": 9,
-  "apk": "apk/Cikti-v1.8.apk",
+  "surum": "1.9",
+  "kod": 10,
+  "apk": "apk/Cikti-v1.9.apk",
   "boyut": 3586556,
-  "sha256": "bca3884e90dc0fe0054b4da043570f9b88339748db2f6175b8b46b8f5c81e2c5",
+  "sha256": "9ae9a875dbbbdca95db1ceda80f38e335841087db1eb9bc719be47607e2c1cb0",
   "notlar": [
-    "Yeni: Tara ve yazdır — taranan sayfalar kaydedilmeden, doğrudan yazdırılır",
-    "Taranan resimler iş bitince telefondan silinir",
-    "Yazdırma ekranında \"Siyah-beyaz\" yazısı artık kesilmiyor"
+    "Bilgisayar: OneDrive kapalıysa Çıktı onu kendisi açar, taramalar hep yüklenir",
+    "OneDrive'ın ayarlarına dokunulmaz, yedekleme açılmaz"
   ]
 }

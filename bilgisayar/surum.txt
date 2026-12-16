@@ -1,4 +1,4 @@
-surum=1.8
-boyut=170496
-sha256=7b32a7bdffc8eed206a385b1accd12b5f240ac7f10342f36dea300b74332433b
-notlar=Yeni: Tara ve yazdır — taranan sayfalar kaydedilmeden, doğrudan yazdırılır · Taranan resimler iş bitince telefondan silinir · Yazdırma ekranında "Siyah-beyaz" yazısı artık kesilmiyor
+surum=1.9
+boyut=173568
+sha256=4cc2c440097e453f6e0115c9d372d3b28ec554eb2d75996380572b93c462ba42
+notlar=Bilgisayar: OneDrive kapalıysa Çıktı onu kendisi açar, taramalar hep yüklenir · OneDrive'ın ayarlarına dokunulmaz, yedekleme açılmaz

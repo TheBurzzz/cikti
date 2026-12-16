@@ -34,6 +34,9 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   doğrudan ya da bilgisayar üzerinden `is` işi) gider; bilgisayarda değişiklik gerekmez.
   Bilgisayar tarafı: `bilgisayar/src/Arsiv.cs` (`DiskArsiv`: kök\müşteri\grup\ad.pdf, klasörler harf farkı gözetmeden
   eşleşir, aynı ad → " 1"; `Pdf`: JPEG'lerden A4 sayfalı PDF). Kök varsayılanı `%OneDrive%\Modalt Uretim`.
+  OneDrive sabahları kendiliğinden açılmayabiliyor (kapalıyken kaydedilen dosya yüklenmez): kök OneDrive klasöründeyse
+  `bilgisayar/src/OneDrive.cs` OneDrive'ı `/background` ile başlatır (program açıldıktan 1 dk sonra, klasör listesi istenince
+  ve kaydederken). OneDrive'ın ayarlarına dokunmaz (kullanıcı şirket bulutuna başka şey yedeklenmesin istiyor).
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.
 - `ui/`: Compose ekranları. Durum `AnaModel`'de.
 

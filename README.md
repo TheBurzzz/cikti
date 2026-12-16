@@ -30,7 +30,8 @@ Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaş�
 5. Hepsi bitince **OneDrive'a yükle ve yazdır**.
 
 Bilgisayardaki Çıktı her PDF'i OneDrive klasöründe `Müşteri\Grup\Ad.pdf` olarak kaydeder (klasör yoksa açar, aynı adda dosya
-varsa `Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. Aynı anda sayfaları A4'e sığdırıp yazdırır. Yüklenemeyenler telefonda
+varsa `Ad 1.pdf` yapar); OneDrive dosyayı kendisi yükler. OneDrive kapalıysa (ör. sabah Windows açılınca kendiliğinden
+açılmadıysa) bilgisayardaki Çıktı onu arka planda açar; OneDrive'ın ayarlarına dokunmaz, klasör yedeklemesi gibi şeyler açılmaz. Aynı anda sayfaları A4'e sığdırıp yazdırır. Yüklenemeyenler telefonda
 kalır, sonra tekrar yüklenir. Kayıt klasörü bilgisayardaki Çıktı penceresinde değiştirilebilir.
 
 ## Tara ve yazdır: kaydetmeden

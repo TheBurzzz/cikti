@@ -1,3 +1,2 @@
-Yeni: Tara ve yazdır — taranan sayfalar kaydedilmeden, doğrudan yazdırılır
-Taranan resimler iş bitince telefondan silinir
-Yazdırma ekranında "Siyah-beyaz" yazısı artık kesilmiyor
+Bilgisayar: OneDrive kapalıysa Çıktı onu kendisi açar, taramalar hep yüklenir
+OneDrive'ın ayarlarına dokunulmaz, yedekleme açılmaz

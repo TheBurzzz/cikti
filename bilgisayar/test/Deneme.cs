@@ -97,6 +97,11 @@ namespace Cikti
             bool reddedildi = false;
             try { Zarf.Ac(a, bozuk); } catch (ZarfHatasi) { reddedildi = true; }
             kontrol(reddedildi, "bozulmuş zarf reddedildi");
+            string od = Path.Combine(Path.GetTempPath(), "OneDrive");
+            kontrol(OneDrive.Icinde(Path.Combine(od, "Modalt Uretim"), new[] { od }), "OneDrive klasörünün içi");
+            kontrol(OneDrive.Icinde(od, new[] { od + Path.DirectorySeparatorChar }), "OneDrive klasörünün kendisi");
+            kontrol(!OneDrive.Icinde(od + " Yedek", new[] { od }), "benzer adlı klasör OneDrive sayılmaz");
+            kontrol(!OneDrive.Icinde(Path.Combine(od, "x"), new string[0]), "OneDrive yoksa başlatılmaz");
             return hata == 0 ? 0 : 1;
         }
 
