@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -95,6 +99,7 @@ import com.cikti.app.belge.YatayYon
 import com.cikti.app.tarama.Tarayici
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun Uygulama(model: AnaModel, activity: ComponentActivity) {
@@ -397,8 +402,11 @@ fun YazdirmaPenceresi(
     tekrar: () -> Unit = { model.yazdir() },
 ) {
     val d = model.yazdirma
-    LaunchedEffect(d) {
-        if (d is YazdirmaDurumu.Basarili && model.paylasimdan) {
+    // Sorun görünmese de kâğıt eksik çıktıysa sayfaları seçip yeniden yazdırmak için.
+    var eksik by remember(d) { mutableStateOf(false) }
+    LaunchedEffect(d, eksik) {
+        // Paylaşımdan gelindiyse sorunsuz bitince OneDrive'a (ya da geldiği yere) dönülür; sorun olduysa beklenir.
+        if (d is YazdirmaDurumu.Basarili && d.sorun.isEmpty() && !eksik && model.paylasimdan) {
             delay(1_800)
             activity.finish()
         }
@@ -439,11 +447,67 @@ fun YazdirmaPenceresi(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("Cevap bekleniyor…", color = renkler.onSurfaceVariant)
                     }
+                    is YazdirmaDurumu.Basiliyor -> {
+                        Text("Yazdırılıyor", style = MaterialTheme.typography.titleLarge)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("${d.sayfa} sayfa · ${d.bilgisayar}", color = renkler.onSurfaceVariant)
+                        TextButton(onClick = { model.yazdirmaDurumunuKapat() }) { Text("Kapat") }
+                    }
+                    is YazdirmaDurumu.Sorun -> {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Amber, modifier = Modifier.size(48.dp))
+                        Text(sorunBasligi(d.kod), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                        Text(sorunIpucu(d.kod), textAlign = TextAlign.Center, color = renkler.onSurfaceVariant)
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Amber)
+                        TextButton(onClick = { model.yazdirmaDurumunuKapat() }) { Text("Kapat") }
+                    }
                     is YazdirmaDurumu.Basarili -> {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Yesil, modifier = Modifier.size(64.dp))
-                        Text(if (d.bilgisayar != null) "Yazdırıldı" else "Yazıcıya gönderildi", style = MaterialTheme.typography.titleLarge)
+                        if (d.bilinmiyor && d.sorun.isNotEmpty()) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Amber, modifier = Modifier.size(48.dp))
+                        } else {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Yesil, modifier = Modifier.size(64.dp))
+                        }
+                        Text(
+                            when {
+                                d.bilinmiyor -> "Bilgisayara gönderildi"
+                                d.bilgisayar != null -> "Yazdırıldı"
+                                else -> "Yazıcıya gönderildi"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
                         Text("${d.sayfaSayisi} sayfa" + (d.bilgisayar?.let { " · $it" } ?: ""), color = renkler.onSurfaceVariant)
-                        Button(onClick = tamam) { Text("Tamam") }
+                        if (d.bilinmiyor) {
+                            Text("Sonucu bilgisayardaki Çıktı'da görürsün.", textAlign = TextAlign.Center, color = renkler.onSurfaceVariant)
+                        }
+                        if (d.sorun.isNotEmpty()) {
+                            Text(
+                                "Arada ${sorunBasligi(d.sorun).lowercase(Locale("tr", "TR"))}. Eksik sayfa varsa seçip yeniden yazdır.",
+                                textAlign = TextAlign.Center,
+                                color = Amber,
+                            )
+                            SayfaSecimi(model, emptyList())
+                        } else if (eksik) {
+                            SayfaSecimi(model, emptyList())
+                        }
+                        if (d.sorun.isNotEmpty() || eksik) {
+                            TextButton(onClick = tamam) { Text("Tamam") }
+                        } else {
+                            Button(onClick = tamam) { Text("Tamam") }
+                        }
+                        if (d.sorun.isEmpty() && !eksik && !model.sonIs?.indeksler.isNullOrEmpty()) {
+                            TextButton(onClick = { eksik = true }) { Text("Eksik sayfa var") }
+                        }
+                    }
+                    is YazdirmaDurumu.Yarim -> {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = renkler.error, modifier = Modifier.size(48.dp))
+                        Text("Yarım kaldı", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            (if (d.sorun.isNotEmpty() && d.sorun != "ilerlemiyor") sorunBasligi(d.sorun) + ". " else "") +
+                                "${d.basilan} / ${d.toplam} sayfa basıldı.",
+                            textAlign = TextAlign.Center,
+                            color = renkler.onSurfaceVariant,
+                        )
+                        SayfaSecimi(model, model.kalanSayfalar(d.basilan))
+                        TextButton(onClick = { model.yazdirmaDurumunuKapat() }) { Text("Kapat") }
                     }
                     is YazdirmaDurumu.Hata -> {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = renkler.error, modifier = Modifier.size(48.dp))
@@ -466,6 +530,59 @@ fun YazdirmaPenceresi(
             }
         }
     }
+}
+
+/** Yarım kalan ya da arada sorun olan işte yeniden yazdırılacak sayfaları seçme (belge açıksa). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SayfaSecimi(model: AnaModel, ilkSecim: List<Int>) {
+    val s = model.sonIs ?: return
+    val sayfalar = s.indeksler.distinct().sorted().filter { it < model.sayfalar.size }
+    if (sayfalar.isEmpty()) return
+    var secili by remember(s, ilkSecim) { mutableStateOf(ilkSecim.toSet()) }
+    Text(
+        if (ilkSecim.isEmpty()) "Yeniden yazdırılacak sayfalar:" else "Eksik sayfalar (değiştirebilirsin):",
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        sayfalar.forEach { i ->
+            FilterChip(
+                selected = i in secili,
+                onClick = { secili = if (i in secili) secili - i else secili + i },
+                label = { Text("${i + 1}") },
+                leadingIcon = if (i in secili) {
+                    { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
+                } else null,
+            )
+        }
+    }
+    Button(
+        onClick = {
+            model.yazdirmaDurumunuKapat()
+            model.tekrarYazdir(secili.toList())
+        },
+        enabled = secili.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (secili.isEmpty()) "Sayfa seç" else "Seçilenleri yazdır (${secili.size})") }
+}
+
+private fun sorunBasligi(kod: String): String = when (kod) {
+    "kagit-bitti" -> "Kâğıt bitti"
+    "kagit-sikisti" -> "Kâğıt sıkıştı"
+    "kapak" -> "Yazıcının kapağı açık"
+    "kapali" -> "Yazıcı kapalı ya da bağlı değil"
+    "ilerlemiyor" -> "Yazıcı ilerlemiyor"
+    else -> "Yazıcı bekliyor"
+}
+
+private fun sorunIpucu(kod: String): String = when (kod) {
+    "kagit-bitti" -> "Kâğıt koy ve yazıcının düğmesine bas; kalan sayfalar basılır."
+    "kagit-sikisti" -> "Sıkışan kâğıdı çıkar ve yazıcının düğmesine bas."
+    "kapak" -> "Kapağı kapat; yazdırma sürer."
+    "kapali" -> "Yazıcıyı aç; iş sırada bekliyor."
+    "ilerlemiyor" -> "Kâğıdı ve yazıcının ışıklarını kontrol et."
+    else -> "Yazıcının ışıklarına ve kâğıda bak."
 }
 
 // ---------------------------------------------------------------- Yazıcı seçimi

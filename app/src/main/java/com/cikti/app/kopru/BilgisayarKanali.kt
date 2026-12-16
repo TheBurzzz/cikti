@@ -34,10 +34,20 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         /** Klasör listesi: kök klasörün adı ve sıkıştırılmış liste. */
         val kok: String = "",
         val parcalar: List<ByteArray> = emptyList(),
+        /** Yazdırma izlenirken (2.0): yazıcının basıldı saydığı sayfa ve toplam (kopyalar dahil). */
+        val basilan: Int = 0,
+        val toplam: Int = 0,
+        /** Yazıcıdaki sorun ("kagit-bitti", "kagit-sikisti", "kapak", "kapali", "hata", "ilerlemiyor") ya da boş. */
+        val sorun: String = "",
+        /** İş bitti ama arada sorun oldu (eksik sayfa olabilir). */
+        val sorunVardi: Boolean = false,
     )
 
-    /** Bilgisayardaki kök klasörde bir müşteri klasörü ve içindeki grup klasörleri. */
-    data class MusteriKlasoru(val ad: String, val gruplar: List<String>)
+    /** Grup klasörünün içeriği: PDF sayısı ve en son eklenen dosyanın tarihi ("yyyy-MM-dd", bilinmiyorsa boş). */
+    data class GrupBilgisi(val pdf: Int, val tarih: String)
+
+    /** Bilgisayardaki kök klasörde bir müşteri klasörü, içindeki grup klasörleri ve (biliniyorsa) grupların içeriği. */
+    data class MusteriKlasoru(val ad: String, val gruplar: List<String>, val bilgiler: Map<String, GrupBilgisi> = emptyMap())
 
     /** Bilgisayara "orada mısın" der; [sureMs] içinde cevap gelmezse null. */
     fun yokla(sureMs: Long = 12_000, devam: () -> Boolean = { true }): Cevap? {
@@ -57,6 +67,7 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         renkli: Boolean,
         dpi: Int,
         sayfalar: List<ByteArray>,
+        izle: Boolean = true,
         ilerleme: ((Long, Long) -> Unit)? = null,
     ): Long {
         val baslik = JSONObject()
@@ -67,6 +78,8 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
             .put("renkli", renkli)
             .put("sayfa", sayfalar.size)
             .put("dpi", dpi)
+            // Bilgisayar (2.0+) iş yazıcıdan çıkana kadar izleyip ara durumları ("basiliyor", "sorun", "devam") gönderir.
+            .put("izle", izle)
             .put("zaman", System.currentTimeMillis())
         return paketGonder(baslik, sayfalar, ilerleme)
     }
@@ -112,9 +125,14 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
             ?: throw IOException("Bilgisayar cevap vermedi")
         if (c.durum != "klasorler") throw IOException(c.mesaj.ifBlank { "Klasörler alınamadı" })
         val sikisik = c.parcalar.firstOrNull() ?: return c.kok to emptyList()
-        val metin = GZIPInputStream(ByteArrayInputStream(sikisik)).use { it.readBytes() }.toString(Charsets.UTF_8)
-        return c.kok to klasorListesiCoz(metin)
+        val liste = klasorListesiCoz(ac(sikisik))
+        // 2. parça (bilgisayar 2.0+): grupların içeriği.
+        val ayrinti = c.parcalar.getOrNull(1)?.let { runCatching { klasorBilgileriCoz(ac(it)) }.getOrNull() }
+        return c.kok to if (ayrinti == null) liste else bilgileriEkle(liste, ayrinti)
     }
+
+    private fun ac(sikisik: ByteArray): String =
+        GZIPInputStream(ByteArrayInputStream(sikisik)).use { it.readBytes() }.toString(Charsets.UTF_8)
 
     private fun paketGonder(baslik: JSONObject, sayfalar: List<ByteArray>, ilerleme: ((Long, Long) -> Unit)?): Long {
         val no = baslik.getString("no")
@@ -150,6 +168,39 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         metinGonder(JSONObject().put("tur", "iptal").put("no", no).put("zaman", System.currentTimeMillis()))
     }
 
+    /**
+     * İzlenen işin cevaplarını bekler: ara durumlar ("basiliyor", "sorun", "devam") [ara]'ya verilir ve her biri bekleme
+     * süresini [izlemeMs] uzatır; son cevabı ("yazdirildi", "yarim", "hata"…) döndürür. İlk cevap [ilkMs] içinde
+     * gelmezse ya da ara durumdan sonra süre dolarsa null.
+     */
+    fun cevaplariBekle(
+        no: String,
+        since: Long,
+        ilkMs: Long,
+        izlemeMs: Long,
+        devam: () -> Boolean = { true },
+        ara: (Cevap) -> Unit,
+    ): Cevap? {
+        var bitis = System.currentTimeMillis() + ilkMs
+        val gorulen = HashSet<String>()
+        var son: Cevap? = null
+        ntfy.dinle(a.yanitKonusu, since, ilkMs + 4 * izlemeMs, devam = { devam() && System.currentTimeMillis() < bitis }) { m ->
+            val id = m.optString("id")
+            // Yeniden bağlanınca aynı mesajlar tekrar gelir.
+            if (id.isNotEmpty() && !gorulen.add(id)) return@dinle false
+            val c = cevapCoz(m, no) ?: return@dinle false
+            if (c.durum in ARA_DURUMLAR) {
+                bitis = System.currentTimeMillis() + izlemeMs
+                ara(c)
+                false
+            } else {
+                son = c
+                true
+            }
+        }
+        return son
+    }
+
     /** Cevap konusunu [since]'ten itibaren dinler; [no] numaralı cevabı döndürür, süre dolarsa null. */
     fun cevapBekle(no: String, since: Long, sureMs: Long, devam: () -> Boolean = { true }): Cevap? {
         var bulunan: Cevap? = null
@@ -180,6 +231,10 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
             yazdirmaHata = b.optString("yazdirmaHata"),
             kok = b.optString("kok"),
             parcalar = p.parcalar,
+            basilan = b.optInt("basilan"),
+            toplam = b.optInt("toplam"),
+            sorun = b.optString("sorun"),
+            sorunVardi = b.optBoolean("sorunVardi", false),
         )
     }
 
@@ -205,6 +260,29 @@ class BilgisayarKanali(private val a: Anahtarlar, private val ntfy: Ntfy = Ntfy(
         const val EN_COK_PARCA = 12
 
         fun yeniNo(): String = UUID.randomUUID().toString()
+
+        /** Son cevaptan önce gelen ara durumlar. */
+        val ARA_DURUMLAR = setOf("basiliyor", "sorun", "devam")
+
+        /** Grupların içeriği: her satır "müşteri TAB grup TAB pdf TAB yyyy-MM-dd"; anahtar (katlanmış müşteri, grup adı). */
+        fun klasorBilgileriCoz(metin: String): Map<Pair<String, String>, GrupBilgisi> =
+            metin.split('\n').mapNotNull { satir ->
+                val p = satir.split('\t')
+                if (p.size < 3 || p[0].isBlank() || p[1].isBlank()) null
+                else (katla(p[0]) to p[1]) to GrupBilgisi(p[2].trim().toIntOrNull() ?: 0, p.getOrElse(3) { "" }.trim())
+            }.toMap()
+
+        fun klasorBilgileriMetni(liste: List<MusteriKlasoru>): String =
+            liste.flatMap { m -> m.bilgiler.map { (g, b) -> "${m.ad}\t$g\t${b.pdf}\t${b.tarih}" } }.joinToString("\n")
+
+        fun bilgileriEkle(liste: List<MusteriKlasoru>, bilgiler: Map<Pair<String, String>, GrupBilgisi>): List<MusteriKlasoru> =
+            liste.map { m ->
+                val km = katla(m.ad)
+                m.copy(bilgiler = m.gruplar.mapNotNull { g -> bilgiler[km to g]?.let { g to it } }.toMap())
+            }
+
+        /** Müşteri adları harf farkı gözetmeden eşlenir (tarama/TaramaSayfasi.katla ile aynı). */
+        private fun katla(s: String): String = com.cikti.app.tarama.TaramaSayfasi.katla(s)
 
         /** Klasör listesi: her satır "müşteri TAB grup TAB grup…". */
         fun klasorListesiCoz(metin: String): List<MusteriKlasoru> =

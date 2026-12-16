@@ -54,8 +54,20 @@ class BilgisayarYolu(private val context: Context, private val ayarlar: Ayarlar)
                 }
                 asama(Yazdirici.Asama.Bekleniyor)
                 val baglam = currentCoroutineContext()
-                val c = kanal.cevapBekle(no, since, 75_000, devam = { baglam.isActive })
+                // Bilgisayar (2.0+) işi yazıcıdan çıkana kadar izler: "basiliyor" → ("sorun" ↔ "devam") → son cevap.
+                var yazicida = false
+                var sonSorun = ""
+                val c = kanal.cevaplariBekle(no, since, ILK_CEVAP_MS, IZLEME_MS, devam = { baglam.isActive }) { ara ->
+                    yazicida = true
+                    if (ara.durum == "sorun" && ara.sorun.isNotBlank()) sonSorun = ara.sorun
+                    if (ara.bilgisayar.isNotBlank()) ayarlar.bilgisayarAdi = ara.bilgisayar
+                    asama(
+                        if (ara.durum == "sorun") Yazdirici.Asama.Sorun(ara.sorun, ara.bilgisayar)
+                        else Yazdirici.Asama.Basiliyor(ara.sayfa, ara.bilgisayar),
+                    )
+                }
                 when {
+                    c == null && yazicida -> Yazdirici.Sonuc.Basarili(null, bilinmiyor = true, sorun = sonSorun)
                     c == null -> {
                         runCatching { kanal.iptal(no) }
                         Yazdirici.Sonuc.Hata("Bilgisayar cevap vermedi. Bilgisayar ve oradaki Çıktı açık mı? İş iptal edildi.", false)
@@ -64,6 +76,7 @@ class BilgisayarYolu(private val context: Context, private val ayarlar: Ayarlar)
                         if (c.bilgisayar.isNotBlank()) ayarlar.bilgisayarAdi = c.bilgisayar
                         Yazdirici.Sonuc.Basarili(c)
                     }
+                    c.durum == "yarim" -> Yazdirici.Sonuc.Yarim(c)
                     c.durum == "eski" -> Yazdirici.Sonuc.Hata("İş bilgisayara geç ulaştı, yazdırılmadı. Tekrar dene.", false)
                     else -> Yazdirici.Sonuc.Hata("Bilgisayar yazdıramadı: ${c.mesaj.ifBlank { c.durum }}", false)
                 }
@@ -96,6 +109,12 @@ class BilgisayarYolu(private val context: Context, private val ayarlar: Ayarlar)
     }
 
     companion object {
+        /** Bilgisayarın işi aldığını söylemesi için beklenen süre. */
+        private const val ILK_CEVAP_MS = 75_000L
+
+        /** İş yazıcıdayken her haberden sonra bir sonrakini bekleme süresi (kâğıt koymak vb. için). */
+        private const val IZLEME_MS = 10 * 60_000L
+
         /** Bunun üstündeyse daha düşük çözünürlükle yeniden hazırlanır. */
         private const val HEDEF = 6L * 1024 * 1024
 

@@ -52,6 +52,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -281,11 +282,23 @@ fun TaraYazdirEkrani(model: AnaModel, activity: ComponentActivity) {
 private fun ListeAdimi(t: TaramaModeli, tara: () -> Unit) {
     val renkler = MaterialTheme.colorScheme
     MusteriSecici(t)
-    OneriliAlan("Grup", t.grup, { t.grup = it }, t.gruplar)
+    // Listeden seçilen grup, var olan klasöre eklemek için seçilmiş sayılır.
+    OneriliAlan("Grup", t.grup, { t.grup = it }, t.gruplar, secildi = { t.grupSec(it) })
 
     val kg = TaramaSayfasi.katla(t.grup)
-    if (kg.isNotEmpty() && t.klasorler.isNotEmpty() && t.musteri.isNotBlank() && t.gruplar.none { TaramaSayfasi.katla(it) == kg }) {
-        Text("Bu müşteride bu adda grup yok, yeni klasör açılacak.", style = MaterialTheme.typography.bodySmall, color = renkler.tertiary)
+    if (t.grupSecimiGerekli) {
+        GrupSecimKarti(t)
+    } else if (kg.isNotEmpty() && t.klasorler.isNotEmpty() && t.musteri.isNotBlank()) {
+        val b = if (t.grupVar) t.grupBilgisi(t.gruplar.first { TaramaSayfasi.katla(it) == kg }) else null
+        Text(
+            when {
+                !t.grupVar -> "Yeni klasör açılacak."
+                b != null -> "Var olan klasöre eklenecek (${b.pdf} PDF)."
+                else -> "Var olan klasöre eklenecek."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = renkler.tertiary,
+        )
     }
     when (val d = t.klasorDurumu) {
         KlasorDurumu.Aliniyor -> Text("Klasörler bilgisayardan alınıyor…", style = MaterialTheme.typography.bodySmall, color = renkler.onSurfaceVariant)
@@ -303,7 +316,7 @@ private fun ListeAdimi(t: TaramaModeli, tara: () -> Unit) {
         }
     }
 
-    val hazir = t.musteri.isNotBlank() && t.grup.isNotBlank()
+    val hazir = t.musteri.isNotBlank() && t.grup.isNotBlank() && !t.grupSecimiGerekli
     val liste = t.bekleyenler
     if (liste.isEmpty()) {
         Button(onClick = tara, enabled = hazir, modifier = Modifier.fillMaxWidth().height(56.dp)) {
@@ -332,6 +345,61 @@ private fun ListeAdimi(t: TaramaModeli, tara: () -> Unit) {
             (if (t.yazdir) "OneDrive'a yükle ve yazdır" else "OneDrive'a yükle") + " (${liste.size})",
             fontSize = 16.sp,
         )
+    }
+}
+
+/** Yazılan adla (ya da aynı grubun numaralı adıyla) klasör var: var olan klasöre mi, yeni klasöre mi konacak. */
+@Composable
+private fun GrupSecimKarti(t: TaramaModeli) {
+    val renkler = MaterialTheme.colorScheme
+    val benzer = t.benzerGruplar
+    val yeni = t.yeniGrupAdi
+    Card(colors = CardDefaults.cardColors(containerColor = renkler.tertiaryContainer, contentColor = renkler.onTertiaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                if (benzer.size == 1) "Bu adla klasör var" else "Bu grubun klasörleri var",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text("Taranan modeller nereye konsun?", style = MaterialTheme.typography.bodySmall)
+            benzer.forEach { g ->
+                val b = t.grupBilgisi(g)
+                Surface(
+                    onClick = { t.grupSec(g) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = renkler.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(g, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (b != null) {
+                                Text(
+                                    "${b.pdf} PDF" + (if (b.tarih.isNotBlank()) " · son: ${tarihYazisi(b.tarih)}" else ""),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = renkler.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text("Buna ekle", color = renkler.primary, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Button(onClick = { t.grupSec(yeni) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Yeni klasör: $yeni", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** "2026-11-12" → "bugün", "dün" ya da "12.11.2026". */
+private fun tarihYazisi(t: String): String {
+    val gun = runCatching { java.time.LocalDate.parse(t) }.getOrNull() ?: return t
+    val bugun = java.time.LocalDate.now()
+    return when (gun) {
+        bugun -> "bugün"
+        bugun.minusDays(1) -> "dün"
+        else -> "%02d.%02d.%d".format(gun.dayOfMonth, gun.monthValue, gun.year)
     }
 }
 
@@ -596,7 +664,13 @@ private fun SonucSatiri(tamam: Boolean, baslik: String, ayrinti: String) {
 /** Yazdıkça bilgisayardaki klasörlerden önerileri süzen alan; listede olmayan bir ad da yazılabilir. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OneriliAlan(etiket: String, deger: String, degisti: (String) -> Unit, oneriler: List<String>) {
+private fun OneriliAlan(
+    etiket: String,
+    deger: String,
+    degisti: (String) -> Unit,
+    oneriler: List<String>,
+    secildi: (String) -> Unit = degisti,
+) {
     var acik by remember { mutableStateOf(false) }
     val k = TaramaSayfasi.katla(deger)
     val suzulmus = (if (k.isEmpty()) oneriler else oneriler.filter { TaramaSayfasi.katla(it).contains(k) })
@@ -621,7 +695,7 @@ private fun OneriliAlan(etiket: String, deger: String, degisti: (String) -> Unit
                 DropdownMenuItem(
                     text = { Text(o) },
                     onClick = {
-                        degisti(o)
+                        secildi(o)
                         acik = false
                     },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,

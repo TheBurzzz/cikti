@@ -41,6 +41,7 @@ namespace Cikti
 
         readonly Kart islerKart = new Kart();
         readonly Label islerBaslik = new Label();
+        readonly Label islerIpucu = new Label();
         readonly ListBox isListesi = new ListBox();
 
         readonly Label surumYazi = new Label();
@@ -118,7 +119,18 @@ namespace Cikti
             isListesi.SelectionMode = SelectionMode.None;
             isListesi.BackColor = Color.White;
             isListesi.DrawItem += IsCiz;
+            isListesi.MouseClick += delegate (object s, MouseEventArgs e)
+            {
+                var k = SatirKaydi(e.Location);
+                if (k != null && k.Sayfalar != null) baglam.TekrarYazdirSor(k, this);
+            };
+            isListesi.MouseMove += delegate (object s, MouseEventArgs e)
+            {
+                var k = SatirKaydi(e.Location);
+                isListesi.Cursor = k != null && k.Sayfalar != null ? Cursors.Hand : Cursors.Default;
+            };
             Ekle(islerKart, isListesi, 18, 40, 372, 96);
+            Etiket(islerKart, islerIpucu, "Tekrar yazdırmak için işe tıkla", Tema.Yazi(8.5f), Tema.Soluk, 0, 14);
 
             Etiket(this, surumYazi, "Sürüm " + Program.Surum, Tema.Yazi(8.5f), Tema.Soluk, 20, 0);
             guncelleButon.Text = "Güncellemeye bak";
@@ -233,6 +245,10 @@ namespace Cikti
             yeniKod.Location = new Point(telefonKart.Width - yeniKod.Width - P(18), P(12));
             qrGizle.Location = new Point(yeniKod.Left - qrGizle.Width - P(14), P(12));
             islerKart.Bounds = Kutu(16, y, 408, 148); y += 148 + 12;
+            bool tekrarVar = false;
+            foreach (IsKaydi k in baglam.Isler) if (k.Sayfalar != null) tekrarVar = true;
+            islerIpucu.Visible = tekrarVar;
+            islerIpucu.Location = new Point(islerKart.Width - islerIpucu.Width - P(18), P(14));
             surumYazi.Location = new Point(P(20), P(y + 8));
             guncelleButon.Location = new Point(P(424) - guncelleButon.Width, P(y));
             GuncelleDugmesiniAyarla();
@@ -309,6 +325,12 @@ namespace Cikti
             if (eski != null) eski.Dispose();
         }
 
+        IsKaydi SatirKaydi(Point p)
+        {
+            int i = isListesi.IndexFromPoint(p);
+            return i >= 0 && i < isListesi.Items.Count ? isListesi.Items[i] as IsKaydi : null;
+        }
+
         void IsCiz(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -323,10 +345,16 @@ namespace Cikti
             }
             var saatAlani = new Rectangle(e.Bounds.X, e.Bounds.Y, P(46), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, Alici.Saat(k.Zaman), isListesi.Font, saatAlani, Tema.Soluk, b);
-            string sag = k.Basarili ? k.Sayfa + " sayfa" : "yazdırılamadı";
+            string sag;
+            Color sagRenk;
+            if (k.Yazdiriliyor && k.Sorun != Sorun.Yok) { sag = Sorunlar.Baslik(k.Sorun).ToLower(new System.Globalization.CultureInfo("tr-TR")); sagRenk = Tema.Uyari; }
+            else if (k.Yazdiriliyor) { sag = "yazdırılıyor…"; sagRenk = Tema.Soluk; }
+            else if (k.Yarim) { sag = "yarım kaldı " + k.Basilan + "/" + k.Sayfa; sagRenk = Tema.Hata; }
+            else if (k.Basarili) { sag = k.Sayfa + " sayfa"; sagRenk = Tema.Basari; }
+            else { sag = "yazdırılamadı"; sagRenk = Tema.Hata; }
             Size sagBoy = TextRenderer.MeasureText(sag, isListesi.Font);
             var sagAlani = new Rectangle(e.Bounds.Right - sagBoy.Width - P(4), e.Bounds.Y, sagBoy.Width + P(4), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, sag, isListesi.Font, sagAlani, k.Basarili ? Tema.Basari : Tema.Hata, b);
+            TextRenderer.DrawText(e.Graphics, sag, isListesi.Font, sagAlani, sagRenk, b);
             var adAlani = new Rectangle(saatAlani.Right, e.Bounds.Y, sagAlani.X - saatAlani.Right - P(8), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, k.Ad, isListesi.Font, adAlani, Tema.YaziRengi, b);
         }

@@ -74,9 +74,27 @@ sealed interface YazdirmaDurumu {
     data class Hazirlaniyor(val sayfa: Int, val toplam: Int) : YazdirmaDurumu
     data class Gonderiliyor(val yuzde: Int, val bilgisayara: Boolean = false) : YazdirmaDurumu
     data object Bekleniyor : YazdirmaDurumu
-    data class Basarili(val sayfaSayisi: Int, val bilgisayar: String? = null) : YazdirmaDurumu
+    /** Bilgisayar işi yazıcıya verdi, kâğıda çıkıyor. */
+    data class Basiliyor(val sayfa: Int, val bilgisayar: String) : YazdirmaDurumu
+    /** Yazıcıda sorun var ([kod]: "kagit-bitti", "kagit-sikisti"…); düzelince iş sürer. */
+    data class Sorun(val kod: String, val bilgisayar: String) : YazdirmaDurumu
+    /**
+     * [sorun]: iş bitti ama arada yazıcıda sorun oldu (eksik sayfa olabilir). [bilinmiyor]: iş yazıcıya verildi,
+     * bitti haberi beklenmedi.
+     */
+    data class Basarili(
+        val sayfaSayisi: Int,
+        val bilgisayar: String? = null,
+        val sorun: String = "",
+        val bilinmiyor: Boolean = false,
+    ) : YazdirmaDurumu
+    /** İş bitmeden iptal edildi: [basilan] / [toplam] kâğıt (kopyalar dahil). */
+    data class Yarim(val basilan: Int, val toplam: Int, val bilgisayar: String, val sorun: String) : YazdirmaDurumu
     data class Hata(val mesaj: String, val yedekOner: Boolean) : YazdirmaDurumu
 }
+
+/** Son yazdırılan iş: belgedeki sayfa sıraları (0'dan) ve kopya sayısı (eksik sayfaları bulmak için). */
+data class SonIs(val indeksler: List<Int>, val kopya: Int)
 
 sealed interface BilgisayarDurumu {
     data object Eslesmedi : BilgisayarDurumu
@@ -258,6 +276,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         belgeAdi = ""
         belgeHatasi = null
         yazdirma = YazdirmaDurumu.Bos
+        sonIs = null
         gecmis.clear()
         ekran = Ekran.Ana
         paylasimdan = false
@@ -272,7 +291,8 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     // ---------------- Yazdırma ----------------
 
     fun yazdir() {
-        val secili = sayfalar.filter { it.secili }.map { it.sayfa }
+        val indeksler = sayfalar.indices.filter { sayfalar[it].secili }
+        val secili = indeksler.map { sayfalar[it].sayfa }
         if (secili.isEmpty() || yazdirmaIsi?.isActive == true) return
         if (ayarlar.yazici == null && ayarlar.bilgisayar == null) {
             git(Ekran.Yazici)
@@ -280,7 +300,29 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         }
         ayarlar.renkli = renkli
         val adet = kopya
+        sonIs = SonIs(indeksler, adet)
         yazdirmaIsi = viewModelScope.launch { yazdirIc(secili, adet) }
+    }
+
+    /** Son iş: yarım kalınca ya da arada sorun olunca eksik sayfaları seçip yeniden yazdırmak için. */
+    var sonIs by mutableStateOf<SonIs?>(null)
+        private set
+
+    /** Yarım kalan işte basılmamış görünen sayfalar (belgedeki sıralar); basılan sayısı kopyalar dahildir. */
+    fun kalanSayfalar(basilan: Int): List<Int> {
+        val s = sonIs ?: return emptyList()
+        val n = s.indeksler.size
+        if (n == 0) return emptyList()
+        return (basilan.coerceAtLeast(0) until n * s.kopya).map { s.indeksler[it % n] }.distinct().sorted()
+    }
+
+    /** Son işin seçilen sayfalarını (belgedeki sıralar) birer kopya yeniden yazdırır. */
+    fun tekrarYazdir(indeksler: List<Int>) {
+        if (indeksler.isEmpty() || yazdirmaIsi?.isActive == true) return
+        val secili = indeksler.sorted().mapNotNull { sayfalar.getOrNull(it)?.sayfa }
+        if (secili.isEmpty()) return
+        sonIs = SonIs(indeksler.sorted(), 1)
+        yazdirmaIsi = viewModelScope.launch { yazdirIc(secili, 1) }
     }
 
     /** Seçili sayfaları yazdırır (yazıcıya doğrudan ya da bilgisayar üzerinden); durumu [yazdirma]'ya yazar. */
@@ -291,6 +333,8 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
                 is Yazdirici.Asama.Hazirlaniyor -> YazdirmaDurumu.Hazirlaniyor(a.sayfa, a.toplam)
                 is Yazdirici.Asama.Gonderiliyor -> YazdirmaDurumu.Gonderiliyor(a.yuzde, a.bilgisayara)
                 Yazdirici.Asama.Bekleniyor -> YazdirmaDurumu.Bekleniyor
+                is Yazdirici.Asama.Basiliyor -> YazdirmaDurumu.Basiliyor(a.sayfa, a.bilgisayar.ifBlank { "bilgisayar" })
+                is Yazdirici.Asama.Sorun -> YazdirmaDurumu.Sorun(a.kod, a.bilgisayar.ifBlank { "bilgisayar" })
             }
             ana.post { if (yazdirmaIsi?.isActive == true) yazdirma = d }
         }
@@ -298,15 +342,38 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         yazdirma = when (sonuc) {
             is Yazdirici.Sonuc.Basarili -> {
                 val c = sonuc.bilgisayar
-                if (c != null) {
-                    sonYoklama = System.currentTimeMillis()
-                    if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
-                    bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
-                    YazdirmaDurumu.Basarili(secili.size * adet, c.bilgisayar.ifBlank { "bilgisayar" })
-                } else {
-                    yaziciDurumu = YaziciDurumu.Hazir(null)
-                    YazdirmaDurumu.Basarili(secili.size * adet)
+                when {
+                    c != null -> {
+                        sonYoklama = System.currentTimeMillis()
+                        if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
+                        bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
+                        YazdirmaDurumu.Basarili(
+                            secili.size * adet,
+                            c.bilgisayar.ifBlank { "bilgisayar" },
+                            sorun = if (c.sorunVardi) c.sorun.ifBlank { "hata" } else "",
+                        )
+                    }
+                    sonuc.bilinmiyor -> YazdirmaDurumu.Basarili(
+                        secili.size * adet, ayarlar.bilgisayarAdi?.ifBlank { null } ?: "bilgisayar",
+                        sorun = sonuc.sorun, bilinmiyor = true,
+                    )
+                    else -> {
+                        yaziciDurumu = YaziciDurumu.Hazir(null)
+                        YazdirmaDurumu.Basarili(secili.size * adet)
+                    }
                 }
+            }
+            is Yazdirici.Sonuc.Yarim -> {
+                val c = sonuc.cevap
+                sonYoklama = System.currentTimeMillis()
+                if (c.surum.isNotBlank()) bilgisayarSurumu = c.surum
+                bilgisayarDurumu = BilgisayarDurumu.Hazir(c.bilgisayar, c.yazici, c.yaziciVar)
+                YazdirmaDurumu.Yarim(
+                    c.basilan,
+                    if (c.toplam > 0) c.toplam else secili.size * adet,
+                    c.bilgisayar.ifBlank { "bilgisayar" },
+                    c.sorun,
+                )
             }
             is Yazdirici.Sonuc.Hata -> YazdirmaDurumu.Hata(sonuc.mesaj, sonuc.yedekOner)
         }
@@ -353,6 +420,7 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
             sayfalar.addAll(yeni.sayfalar.map { SayfaDurumu(it) })
             kopya = adet
             renkli = renk
+            sonIs = SonIs(yeni.sayfalar.indices.toList(), adet)
             yazdirIc(yeni.sayfalar, adet)
             if (yazdirma is YazdirmaDurumu.Basarili) t.yazdirildi = true
         }
@@ -387,7 +455,12 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
     }
 
     fun yazdirmaDurumunuKapat() {
-        if (yazdirmaIsi?.isActive == true) return
+        if (yazdirmaIsi?.isActive == true) {
+            // Kâğıda çıkması beklenirken pencere kapatılabilir: iş bilgisayarda sürer, telefon beklemeyi bırakır.
+            val d = yazdirma
+            if (d !is YazdirmaDurumu.Basiliyor && d !is YazdirmaDurumu.Sorun) return
+            yazdirmaIsi?.cancel()
+        }
         yazdirma = YazdirmaDurumu.Bos
     }
 

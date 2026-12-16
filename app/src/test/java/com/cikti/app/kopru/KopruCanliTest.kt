@@ -1,6 +1,7 @@
 package com.cikti.app.kopru
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,6 +59,62 @@ class KopruCanliTest {
         assertNull("iptal edilen iş yazdırıldı", k.cevapBekle(no3, s3, 8_000))
     }
 
+    /**
+     * Yazdırma izleme (2.0): alıcının sahte yazıcısı adında KAGITBITER geçen işte kâğıdı bitirip devam ettirir,
+     * YARIM geçen işte kâğıdı sıkıştırıp işi iptal eder. Telefon ara durumları ve son cevabı alır.
+     */
+    @Test
+    fun yazdirmaIzlenir() {
+        val k = kanal()
+        assumeTrue(k != null)
+        k!!
+        val sayfalar = List(2) { Random(20 + it).nextBytes(50_000) }
+
+        val no1 = BilgisayarKanali.yeniNo()
+        val s1 = k.isGonder(no1, "KAGITBITER deneme", 1, false, 200, sayfalar)
+        val aralar1 = mutableListOf<BilgisayarKanali.Cevap>()
+        val c1 = k.cevaplariBekle(no1, s1, 30_000, 30_000) { aralar1 += it }
+        assertNotNull("kâğıdı biten işe son cevap gelmedi", c1)
+        // Sorun 4 sn dolmadan çıktığı için ayrıca "basiliyor" denmez (ntfy mesajı harcanmasın).
+        assertEquals(listOf("sorun", "devam"), aralar1.map { it.durum })
+        assertEquals("kagit-bitti", aralar1[0].sorun)
+        assertEquals("yazdirildi", c1!!.durum)
+        assertTrue(c1.sorunVardi)
+        assertEquals("kagit-bitti", c1.sorun)
+
+        val no2 = BilgisayarKanali.yeniNo()
+        val bes = List(5) { Random(30 + it).nextBytes(20_000) }
+        val s2 = k.isGonder(no2, "YARIM deneme", 1, false, 200, bes)
+        val aralar2 = mutableListOf<BilgisayarKanali.Cevap>()
+        val c2 = k.cevaplariBekle(no2, s2, 30_000, 30_000) { aralar2 += it }
+        assertNotNull("yarım kalan işe son cevap gelmedi", c2)
+        assertEquals(listOf("sorun"), aralar2.map { it.durum })
+        assertEquals("kagit-sikisti", aralar2[0].sorun)
+        assertEquals("yarim", c2!!.durum)
+        assertEquals(2, c2.basilan)
+        assertEquals(5, c2.toplam)
+        assertEquals("kagit-sikisti", c2.sorun)
+
+        // Sorunsuz ama uzun süren iş: "basiliyor", sonra "yazdirildi". Hemen biten iş: yalnız "yazdirildi".
+        for ((ad, beklenen) in listOf("UZUN deneme" to listOf("basiliyor"), "KISA deneme" to emptyList())) {
+            val no = BilgisayarKanali.yeniNo()
+            val s = k.isGonder(no, ad, 1, false, 200, sayfalar)
+            val aralar = mutableListOf<BilgisayarKanali.Cevap>()
+            val c = k.cevaplariBekle(no, s, 30_000, 30_000) { aralar += it }
+            assertNotNull("$ad: son cevap gelmedi", c)
+            assertEquals(ad, beklenen, aralar.map { it.durum })
+            assertEquals(ad, "yazdirildi", c!!.durum)
+            assertFalse(ad, c.sorunVardi)
+        }
+
+        // Eski telefonlar ("izle" yok) kuyruğa gönderilince hemen tek cevap alır.
+        val no3 = BilgisayarKanali.yeniNo()
+        val s3 = k.isGonder(no3, "KAGITBITER eski", 1, false, 200, sayfalar, izle = false)
+        val c3 = k.cevapBekle(no3, s3, 30_000)
+        assertNotNull(c3)
+        assertEquals("yazdirildi", c3!!.durum)
+    }
+
     /** Tarama: klasör listesi (büyük cevap ek olarak gelir), müşteri/grup klasörüne PDF kaydı ve yazdırma. */
     @Test
     fun taramaKaydedilirVeYazdirilir() {
@@ -68,6 +125,11 @@ class KopruCanliTest {
         assertEquals("arsiv", kok)
         assertEquals(listOf("CIRCUS"), liste.first { it.ad == "LYKKA" }.gruplar)
         assertEquals(300, liste.first { it.ad == "BUYUK MUSTERI" }.gruplar.size)
+        // Bilgisayar 2.0+: grupların içeriği de gelir.
+        val circus = liste.first { it.ad == "LYKKA" }.bilgiler["CIRCUS"]
+        assertNotNull("grup ayrıntısı gelmedi", circus)
+        assertTrue(circus!!.tarih.matches(Regex("\\d{4}-\\d{2}-\\d{2}")))
+        println("LYKKA › CIRCUS: ${circus.pdf} PDF, son ${circus.tarih}")
 
         val dikey = javaClass.getResourceAsStream("/tarama-dikey.jpg")!!.readBytes()
         val yatay = javaClass.getResourceAsStream("/tarama-yatay.jpg")!!.readBytes()

@@ -1,11 +1,13 @@
 {
-  "surum": "1.9",
-  "kod": 10,
-  "apk": "apk/Cikti-v1.9.apk",
-  "boyut": 3586556,
-  "sha256": "9ae9a875dbbbdca95db1ceda80f38e335841087db1eb9bc719be47607e2c1cb0",
+  "surum": "2.0",
+  "kod": 11,
+  "apk": "apk/Cikti-v2.0.apk",
+  "boyut": 3635712,
+  "sha256": "bf949a219a018c6972e6cf32cde11a90bd4cd380b6524294cbc218dde5022e8c",
   "notlar": [
-    "Bilgisayar: OneDrive kapalıysa Çıktı onu kendisi açar, taramalar hep yüklenir",
-    "OneDrive'ın ayarlarına dokunulmaz, yedekleme açılmaz"
+    "Tara: yazdığın grup adında klasör varsa sorar: var olana ekle ya da yeni klasör aç",
+    "Kâğıt biterse ya da sıkışırsa ne yapacağın yazar; düzelince yazdırma sürer",
+    "Yarım kalan işte eksik sayfalar seçili gelir, tek dokunuşla yeniden yazdırılır",
+    "Bilgisayar: sorunda uyarır; listedeki işe tıklayıp sayfaları yeniden yazdırabilirsin"
   ]
 }

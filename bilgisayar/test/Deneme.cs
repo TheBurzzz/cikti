@@ -102,6 +102,56 @@ namespace Cikti
             kontrol(OneDrive.Icinde(od, new[] { od + Path.DirectorySeparatorChar }), "OneDrive klasörünün kendisi");
             kontrol(!OneDrive.Icinde(od + " Yedek", new[] { od }), "benzer adlı klasör OneDrive sayılmaz");
             kontrol(!OneDrive.Icinde(Path.Combine(od, "x"), new string[0]), "OneDrive yoksa başlatılmaz");
+
+            // İş takibi: kâğıt biter, devam eder, biter. Değişiklik art arda iki okumada görülünce sayılır.
+            DateTime t0 = new DateTime(2026, 1, 1);
+            var tk = new IsTakibi(4, t0);
+            kontrol(!tk.Isle(new IsDurumu { Var = true }, t0.AddSeconds(1)), "takip: sorun yok, olay yok");
+            kontrol(!tk.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitBitti, Basilan = 1 }, t0.AddSeconds(3)), "takip: tek okuma sayılmaz");
+            kontrol(tk.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitBitti, Basilan = 1 }, t0.AddSeconds(4.5)) && tk.SuAnkiSorun == Sorun.KagitBitti, "takip: kâğıt bitti");
+            kontrol(!tk.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitBitti, Basilan = 1 }, t0.AddSeconds(200)), "takip: sorun sürerken 'ilerlemiyor' denmez");
+            kontrol(!tk.Isle(new IsDurumu { Var = true, Basilan = 2 }, t0.AddSeconds(210)), "takip: düzelme de iki okumayla");
+            kontrol(tk.Isle(new IsDurumu { Var = true, Basilan = 2 }, t0.AddSeconds(211.5)) && tk.SuAnkiSorun == Sorun.Yok, "takip: devam");
+            kontrol(tk.Isle(new IsDurumu { Var = false }, t0.AddSeconds(220)) && tk.Bitti && !tk.Yarim && tk.Basilan == 4, "takip: bitti, tamam");
+            kontrol(tk.OlanSorun == Sorun.KagitBitti, "takip: arada kâğıt bitti");
+            // Sıkışıp iptal edilen iş.
+            var ty = new IsTakibi(5, t0);
+            ty.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitSikisti, Basilan = 2 }, t0.AddSeconds(5));
+            ty.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitSikisti, Basilan = 2 }, t0.AddSeconds(6.5));
+            kontrol(!ty.Isle(new IsDurumu { Var = true, Siliniyor = true, Basilan = 2 }, t0.AddSeconds(8)) && ty.SuAnkiSorun == Sorun.KagitSikisti,
+                "takip: iptal edilirken 'devam' denmez");
+            kontrol(ty.Isle(new IsDurumu { Var = false }, t0.AddSeconds(10)) && ty.Bitti && ty.Yarim && ty.Basilan == 2, "takip: iptal edilen iş yarım, 2/5");
+            kontrol(ty.OlanSorun == Sorun.KagitSikisti, "takip: arada sıkıştı");
+            // Sıkışma bir kez görülüp iş hemen silindiyse de yarım kalan işin sorunu odur.
+            var tz = new IsTakibi(3, t0);
+            tz.Isle(new IsDurumu { Var = true, Sorun = Sorun.KagitSikisti, Basilan = 1 }, t0.AddSeconds(2));
+            tz.Isle(new IsDurumu { Var = true, Siliniyor = true, Basilan = 1 }, t0.AddSeconds(3.5));
+            tz.Isle(new IsDurumu { Var = false }, t0.AddSeconds(5));
+            kontrol(tz.Yarim && tz.Basilan == 1 && tz.OlanSorun == Sorun.KagitSikisti, "takip: tek görülen sıkışma yarım işte sayılır");
+            // Yazıcı bir an "kapalı" görünür (uyanırken): uyarı yok; uzun sürerse uyarı var ama sayfa kaybı sayılmaz.
+            var tc = new IsTakibi(2, t0);
+            kontrol(!tc.Isle(new IsDurumu { Var = true, Sorun = Sorun.Kapali }, t0.AddSeconds(1)), "takip: anlık 'kapalı' uyarı vermez");
+            kontrol(!tc.Isle(new IsDurumu { Var = true }, t0.AddSeconds(2.5)) && tc.SuAnkiSorun == Sorun.Yok, "takip: 'kapalı' geçti");
+            tc.Isle(new IsDurumu { Var = true, Sorun = Sorun.Kapali }, t0.AddSeconds(4));
+            kontrol(tc.Isle(new IsDurumu { Var = true, Sorun = Sorun.Kapali }, t0.AddSeconds(5.5)) && tc.SuAnkiSorun == Sorun.Kapali, "takip: süren 'kapalı' uyarı verir");
+            tc.Isle(new IsDurumu { Var = false }, t0.AddSeconds(30));
+            kontrol(tc.Bitti && !tc.Yarim && tc.OlanSorun == Sorun.Yok, "takip: 'kapalı' sayfa kaybı sayılmaz");
+            // Hiç kıpırdamayan iş: süre dolunca "ilerlemiyor", ama bitince sorun sayılmaz.
+            var ti = new IsTakibi(2, t0);
+            kontrol(!ti.Isle(new IsDurumu { Var = true }, t0.AddSeconds(100)), "takip: 100 sn normal");
+            ti.Isle(new IsDurumu { Var = true }, t0.AddSeconds(130));
+            kontrol(ti.Isle(new IsDurumu { Var = true }, t0.AddSeconds(131.5)) && ti.SuAnkiSorun == Sorun.Ilerlemiyor, "takip: 130 sn ilerlemiyor");
+            ti.Isle(new IsDurumu { Var = false }, t0.AddSeconds(140));
+            kontrol(ti.Bitti && !ti.Yarim && ti.OlanSorun == Sorun.Yok, "takip: ilerlemiyor tek başına sorun sayılmaz");
+            // Hemen biten iş (kuyrukta hiç görülmedi).
+            var th = new IsTakibi(3, t0);
+            kontrol(th.Isle(new IsDurumu { Var = false }, t0.AddSeconds(1)) && th.Bitti && !th.Yarim, "takip: kuyrukta görülmeyen iş basılmış sayılır");
+
+            // Sayfa aralıkları.
+            kontrol(string.Join(",", SayfaAraligi.Coz("2-4, 6", 6)) == "2,3,4,6", "aralık: 2-4, 6");
+            kontrol(string.Join(",", SayfaAraligi.Coz("5,1,1", 5)) == "1,5", "aralık: sıralı, tekrarsız");
+            kontrol(SayfaAraligi.Coz("0-2", 5) == null && SayfaAraligi.Coz("3-9", 5) == null && SayfaAraligi.Coz("a", 5) == null && SayfaAraligi.Coz(" ", 5) == null, "aralık: yanlışlar reddedilir");
+            kontrol(SayfaAraligi.Kalan(2, 5) == "3-5" && SayfaAraligi.Kalan(4, 5) == "5" && SayfaAraligi.Kalan(0, 5) == "1-5" && SayfaAraligi.Kalan(7, 5) == "3-5", "aralık: kalan sayfalar");
             return hata == 0 ? 0 : 1;
         }
 
@@ -112,7 +162,7 @@ namespace Cikti
             public SahteYazici(string k) { klasor = k; }
             public string Ad { get { return "Sahte Yazıcı"; } }
             public bool Var { get { return true; } }
-            public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
+            public IIsIzleyici Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
             {
                 Directory.CreateDirectory(klasor);
                 for (int i = 0; i < sayfalar.Count; i++)
@@ -120,6 +170,42 @@ namespace Cikti
                 Sayac++;
                 Console.WriteLine("YAZDIRILDI: " + isAdi + " · " + sayfalar.Count + " sayfa × " + kopya + " · renkli=" + renkli
                     + (sigdir != null ? " · sığdır " + (sigdir.Sola ? "sola" : "sağa") + " " + sigdir.KenarMm + " mm" : ""));
+                // Adında KAGITBITER, YARIM, UZUN ya da KISA geçen işler izlenir (yazıcı sorunu canlandırılır).
+                foreach (string tur in new[] { "KAGITBITER", "YARIM", "UZUN", "KISA" })
+                    if (isAdi.Contains(tur)) return new SahteIzleyici(tur);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Kuyruktaki bir işi canlandırır (okumalar 1,5 sn arayla): KAGITBITER kâğıdı biter, sonra devam edip biter; YARIM sıkışıp
+        /// iptal edilir (2/5); UZUN sorunsuz 7 sn sürer; KISA 1 sn'de biter.
+        /// </summary>
+        sealed class SahteIzleyici : IIsIzleyici
+        {
+            readonly string tur;
+            readonly DateTime bas = DateTime.UtcNow;
+            public SahteIzleyici(string tur) { this.tur = tur; }
+            public IsDurumu Oku()
+            {
+                double t = (DateTime.UtcNow - bas).TotalSeconds;
+                switch (tur)
+                {
+                    case "KAGITBITER":
+                        if (t < 2) return new IsDurumu { Var = true };
+                        if (t < 6) return new IsDurumu { Var = true, Sorun = Sorun.KagitBitti, Basilan = 1 };
+                        if (t < 10) return new IsDurumu { Var = true, Basilan = 2 };
+                        return new IsDurumu { Var = false };
+                    case "YARIM":
+                        if (t < 2) return new IsDurumu { Var = true, Basilan = 1 };
+                        if (t < 6) return new IsDurumu { Var = true, Sorun = Sorun.KagitSikisti, Basilan = 2 };
+                        if (t < 8) return new IsDurumu { Var = true, Siliniyor = true, Basilan = 2 };
+                        return new IsDurumu { Var = false };
+                    case "UZUN":
+                        return new IsDurumu { Var = t < 7, Basilan = (int)(t / 3) };
+                    default:
+                        return new IsDurumu { Var = t < 1 };
+                }
             }
         }
 
@@ -139,6 +225,11 @@ namespace Cikti
                 delegate { return son; }, delegate (string s) { son = s; }, "DENEME-PC", "1.6");
             alici.DurumDegisti += delegate { Console.WriteLine("DURUM: " + alici.DurumMetni); };
             alici.IsBitti += delegate (IsKaydi k) { Console.WriteLine("İŞ: " + k.Ad + " " + k.Durum); };
+            alici.IsGuncellendi += delegate (IsKaydi k)
+            {
+                Console.WriteLine("İZLEME: " + k.Ad + " · " + (k.Yazdiriliyor ? (k.Sorun != Sorun.Yok ? Sorunlar.Baslik(k.Sorun) : "sürüyor")
+                    : (k.Yarim ? "yarım " + k.Basilan + "/" + k.Sayfa : "bitti")));
+            };
             alici.Baslat();
             Console.WriteLine("Konu: " + a.Konu);
             Thread.Sleep(saniye * 1000);

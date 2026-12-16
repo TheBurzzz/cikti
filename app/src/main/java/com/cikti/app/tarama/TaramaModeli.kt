@@ -75,7 +75,12 @@ class TaramaModeli(
 
     /** Grup açılışta boş gelir; aynı grubun sonraki modelinde kalır. */
     var grup by mutableStateOf("")
-    var klasorler by mutableStateOf(BilgisayarKanali.klasorListesiCoz(ayarlar.klasorListesi))
+    var klasorler by mutableStateOf(
+        BilgisayarKanali.bilgileriEkle(
+            BilgisayarKanali.klasorListesiCoz(ayarlar.klasorListesi),
+            BilgisayarKanali.klasorBilgileriCoz(ayarlar.klasorBilgileri),
+        ),
+    )
         private set
     var kok by mutableStateOf(ayarlar.klasorKoku)
         private set
@@ -119,10 +124,49 @@ class TaramaModeli(
 
     /** Seçili müşterinin (harf farkı gözetmeden) bilgisayardaki grup klasörleri. */
     val gruplar: List<String>
+        get() = musteriKlasoru()?.gruplar ?: emptyList()
+
+    private fun musteriKlasoru(): BilgisayarKanali.MusteriKlasoru? {
+        val k = TaramaSayfasi.katla(musteri)
+        return klasorler.firstOrNull { TaramaSayfasi.katla(it.ad) == k }
+    }
+
+    // ---------------- Aynı adlı grup klasörü ----------------
+
+    /** Var olan (ya da yeni) klasöre koymak için seçilen "müşteri|grup" (katlanmış). */
+    private var onayliGrup by mutableStateOf("")
+
+    private fun grupAnahtari(m: String, g: String) = TaramaSayfasi.katla(m) + "|" + TaramaSayfasi.katla(g.trim())
+
+    /** Yazılan grupla aynı gruba ait görünen klasörler ("SIRENA" → SIRENA, SIRENA2, SIRENA 3). */
+    val benzerGruplar: List<String>
+        get() = if (grup.isBlank()) emptyList() else GrupAdi.benzerler(grup, gruplar)
+
+    /**
+     * Yazılan adla klasör (ya da aynı grubun numaralı/tarihli klasörü) var ve taranacakların nereye konacağı henüz
+     * seçilmedi: taramadan önce sorulur. Bu grupta bekleyen model varsa seçilmiş sayılır.
+     */
+    val grupSecimiGerekli: Boolean
         get() {
-            val k = TaramaSayfasi.katla(musteri)
-            return klasorler.firstOrNull { TaramaSayfasi.katla(it.ad) == k }?.gruplar ?: emptyList()
+            if (musteri.isBlank() || grup.isBlank() || benzerGruplar.isEmpty()) return false
+            val k = grupAnahtari(musteri, grup)
+            return onayliGrup != k && bekleyenler.none { grupAnahtari(it.musteri, it.grup) == k }
         }
+
+    /** Yazılan ad zaten varsa sıradaki numaralı ad ("SIRENA 4"), yoksa yazılan ad. */
+    val yeniGrupAdi: String get() = GrupAdi.yeniAd(grup, gruplar)
+
+    /** Yazılan ad tam olarak var olan bir klasör mü. */
+    val grupVar: Boolean get() = GrupAdi.var_(grup, gruplar)
+
+    /** Taranacakların konacağı grup klasörü seçildi (var olan ya da yeni). */
+    fun grupSec(ad: String) {
+        grup = ad
+        onayliGrup = grupAnahtari(musteri, ad)
+    }
+
+    /** Grup klasörünün içeriği (bilgisayardan geldiyse). */
+    fun grupBilgisi(ad: String): BilgisayarKanali.GrupBilgisi? = musteriKlasoru()?.bilgiler?.get(ad)
 
     /**
      * Tara ekranı açılınca. Bekleyen model varsa kaldığı müşteri/grupla sürer; yoksa grup boş gelir.
@@ -152,6 +196,7 @@ class TaramaModeli(
                 klasorler = liste
                 kok = k
                 ayarlar.klasorListesi = listeMetni(liste)
+                ayarlar.klasorBilgileri = BilgisayarKanali.klasorBilgileriMetni(liste)
                 ayarlar.klasorKoku = k
                 klasorDurumu = KlasorDurumu.Hazir
             }.onFailure {
@@ -161,8 +206,10 @@ class TaramaModeli(
     }
 
     fun tarayiciyiAc(activity: Activity, baslat: (IntentSenderRequest) -> Unit) {
+        val onceki = grupAnahtari(musteri, grup)
         grup = TaramaSayfasi.adTemizle(grup)
-        if (musteri.isBlank() || grup.isEmpty()) return
+        if (onayliGrup == onceki) onayliGrup = grupAnahtari(musteri, grup)
+        if (musteri.isBlank() || grup.isEmpty() || grupSecimiGerekli) return
         ayarlar.sonMusteri = musteri
         Tarayici.ac(activity, baslat)
     }
@@ -326,19 +373,26 @@ class TaramaModeli(
         grup = ""
     }
 
-    /** Yeni açılan müşteri/grup klasörü önerilerde de çıksın. */
+    /** Yüklenen PDF'in klasörü önerilerde ve "bu adla klasör var" uyarısında da görünsün (PDF sayısı, bugünün tarihi). */
     private fun klasorEkle(m: String, g: String) {
         val km = TaramaSayfasi.katla(m)
         val kg = TaramaSayfasi.katla(g)
+        val bugun = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(java.util.Date())
         val var_ = klasorler.firstOrNull { TaramaSayfasi.katla(it.ad) == km }
-        val yeni = when {
-            var_ == null -> klasorler + BilgisayarKanali.MusteriKlasoru(m, listOf(g))
-            var_.gruplar.none { TaramaSayfasi.katla(it) == kg } ->
-                klasorler.map { if (it === var_) it.copy(gruplar = (it.gruplar + g)) else it }
-            else -> return
+        val yeni = if (var_ == null) {
+            klasorler + BilgisayarKanali.MusteriKlasoru(m, listOf(g), mapOf(g to BilgisayarKanali.GrupBilgisi(1, bugun)))
+        } else {
+            val ad = var_.gruplar.firstOrNull { TaramaSayfasi.katla(it) == kg } ?: g
+            val eski = var_.bilgiler[ad]
+            val m2 = var_.copy(
+                gruplar = if (ad in var_.gruplar) var_.gruplar else var_.gruplar + ad,
+                bilgiler = var_.bilgiler + (ad to BilgisayarKanali.GrupBilgisi((eski?.pdf ?: 0) + 1, bugun)),
+            )
+            klasorler.map { if (it === var_) m2 else it }
         }
         klasorler = yeni
         ayarlar.klasorListesi = listeMetni(yeni)
+        ayarlar.klasorBilgileri = BilgisayarKanali.klasorBilgileriMetni(yeni)
     }
 
     private fun listeMetni(liste: List<BilgisayarKanali.MusteriKlasoru>) =

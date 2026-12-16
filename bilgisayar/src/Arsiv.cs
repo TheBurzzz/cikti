@@ -17,6 +17,18 @@ namespace Cikti
 
         /// <summary>PDF'i kaydeder; "MÜŞTERİ › GRUP › AD.pdf" biçiminde göreli yolu döndürür.</summary>
         string Kaydet(string musteri, string grup, string ad, byte[] pdf);
+
+        /// <summary>Her grup klasörünün içeriği: kaç PDF var, en son ne zaman eklendi (telefon aynı adlı klasörü sorarken gösterir).</summary>
+        List<GrupAyrintisi> Ayrintilar();
+    }
+
+    internal sealed class GrupAyrintisi
+    {
+        public string Musteri = "";
+        public string Grup = "";
+        public int Pdf;
+        /// <summary>En son değişen PDF'in tarihi; PDF yoksa klasörün tarihi.</summary>
+        public DateTime? Son;
     }
 
     /// <summary>
@@ -60,6 +72,37 @@ namespace Cikti
             OneDrive.GerekirseBaslat(k); // telefonda Tara açıldı: birazdan kaydedilecek
             foreach (string m in AltKlasorler(k))
                 sonuc.Add(new KeyValuePair<string, List<string>>(m, AltKlasorler(Path.Combine(k, m))));
+            return sonuc;
+        }
+
+        public List<GrupAyrintisi> Ayrintilar()
+        {
+            var sonuc = new List<GrupAyrintisi>();
+            string k = Kok;
+            if (k == null) return sonuc;
+            foreach (string m in AltKlasorler(k))
+            {
+                foreach (string g in AltKlasorler(Path.Combine(k, m)))
+                {
+                    var a = new GrupAyrintisi { Musteri = m, Grup = g };
+                    try
+                    {
+                        string yol = Path.Combine(k, m, g);
+                        foreach (string f in Directory.GetFiles(yol, "*.pdf"))
+                        {
+                            a.Pdf++;
+                            DateTime t = File.GetLastWriteTime(f);
+                            if (a.Son == null || t > a.Son.Value) a.Son = t;
+                        }
+                        if (a.Son == null) a.Son = Directory.GetLastWriteTime(yol);
+                    }
+                    catch (Exception ex)
+                    {
+                        Kayit.Yaz("Klasör okunamadı: " + m + "\\" + g + ": " + ex.Message);
+                    }
+                    sonuc.Add(a);
+                }
+            }
             return sonuc;
         }
 

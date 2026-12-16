@@ -28,11 +28,25 @@ class Yazdirici(private val context: Context, private val ayarlar: Ayarlar) {
         data class Hazirlaniyor(val sayfa: Int, val toplam: Int) : Asama
         data class Gonderiliyor(val yuzde: Int, val bilgisayara: Boolean = false) : Asama
         data object Bekleniyor : Asama
+        /** Bilgisayar işi yazıcıya verdi; kâğıda çıkması bekleniyor. */
+        data class Basiliyor(val sayfa: Int, val bilgisayar: String) : Asama
+        /** Yazıcıda sorun var ([kod]: "kagit-bitti", "kagit-sikisti"…); düzelince iş sürer. */
+        data class Sorun(val kod: String, val bilgisayar: String) : Asama
     }
 
     sealed interface Sonuc {
-        /** [bilgisayar]: iş bilgisayar üzerinden gittiyse bilgisayarın cevabı. */
-        data class Basarili(val bilgisayar: BilgisayarKanali.Cevap? = null) : Sonuc
+        /**
+         * [bilgisayar]: iş bilgisayar üzerinden gittiyse bilgisayarın cevabı. [bilinmiyor]: iş yazıcıya verildi ama
+         * bitti haberi beklenmedi (pencere kapatıldı ya da süre doldu); iş bilgisayarda sürer. [sorun]: o arada
+         * bildirilen son yazıcı sorunu ("kagit-bitti"…).
+         */
+        data class Basarili(
+            val bilgisayar: BilgisayarKanali.Cevap? = null,
+            val bilinmiyor: Boolean = false,
+            val sorun: String = "",
+        ) : Sonuc
+        /** İş yazıcıda bitmeden iptal edildi (kâğıt sıkıştı, iş silindi…). */
+        data class Yarim(val cevap: BilgisayarKanali.Cevap) : Sonuc
         data class Hata(val mesaj: String, val yedekOner: Boolean) : Sonuc
     }
 

@@ -75,6 +75,11 @@ class Ayarlar(context: Context) {
         get() = p.getString("t_kok", "") ?: ""
         set(v) = p.edit().putString("t_kok", v).apply()
 
+    /** Grup klasörlerinin içeriği (PDF sayısı, son tarih): satır başına "müşteri TAB grup TAB pdf TAB tarih". */
+    var klasorBilgileri: String
+        get() = p.getString("t_klasor_bilgi", "") ?: ""
+        set(v) = p.edit().putString("t_klasor_bilgi", v).apply()
+
     /** Kâğıt kenarında bırakılan boşluk (mm). */
     var kenarMm: Float
         get() = p.getFloat("kenar", 5f)

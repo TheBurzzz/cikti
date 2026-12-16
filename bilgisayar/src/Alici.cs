@@ -13,8 +13,11 @@ namespace Cikti
     {
         string Ad { get; }
         bool Var { get; }
-        /// <summary>[sigdir] null ise sayfalar kâğıdın tamamını kaplar (telefonda A4'e oturtulmuş); değilse taramadır, sığdırılır.</summary>
-        void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir);
+        /// <summary>
+        /// [sigdir] null ise sayfalar kâğıdın tamamını kaplar (telefonda A4'e oturtulmuş); değilse taramadır, sığdırılır.
+        /// Kuyruğa gönderilen işi izlemek için bir izleyici döndürür (izlenemiyorsa null).
+        /// </summary>
+        IIsIzleyici Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir);
     }
 
     /// <summary>Taramaları kâğıda sığdırma ayarı (telefondaki yatay sayfa yönü ve kenar boşluğu).</summary>
@@ -28,9 +31,25 @@ namespace Cikti
     {
         public DateTime Zaman;
         public string Ad = "";
+        /// <summary>Basılacak sayfa (kopyalar dahil).</summary>
         public int Sayfa;
         public bool Basarili;
         public string Durum = "";
+
+        /// <summary>Yazıcı kuyruğunda, izleniyor.</summary>
+        public volatile bool Yazdiriliyor;
+        /// <summary>İş bitmeden iptal edildi (kuyruktan silindi).</summary>
+        public volatile bool Yarim;
+        public volatile int Basilan;
+        public volatile Sorun Sorun;
+        /// <summary>İş boyunca görülen en önemli sorun (bitince söylemek için).</summary>
+        public volatile Sorun OlanSorun;
+
+        /// <summary>Tekrar yazdırmak için işin sayfaları (bir süre saklanır, sonra bırakılır).</summary>
+        public IList<byte[]> Sayfalar;
+        public int Kopya = 1;
+        public bool Renkli;
+        public Sigdirma Sigdir;
     }
 
     /// <summary>
@@ -45,7 +64,10 @@ namespace Cikti
         public const int EnEskiIsSaniye = 180;
 
         public event Action DurumDegisti;
+        /// <summary>İş yazıcıya gönderildi (ya da gönderilemedi): listeye eklenir.</summary>
         public event Action<IsKaydi> IsBitti;
+        /// <summary>İzlenen işin durumu değişti (sorun, bitti, yarım kaldı).</summary>
+        public event Action<IsKaydi> IsGuncellendi;
         public event Action TelefonGoruldu;
 
         public bool Bagli { get; private set; }
@@ -69,6 +91,7 @@ namespace Cikti
         volatile int toplanan;
         long sonParca; // ticks
         volatile bool yazdiriliyor;
+        int izlenen; // yazıcı kuyruğunda izlenen iş sayısı (Interlocked)
         volatile bool calis;
         volatile bool yenidenBaglan;
         Thread dinleyici, isci;
@@ -366,43 +389,201 @@ namespace Cikti
             get
             {
                 bool parcaGeliyor = toplanan > 0 && (DateTime.UtcNow.Ticks - Interlocked.Read(ref sonParca)) < TimeSpan.TicksPerMinute * 10;
-                lock (kilit) return kuyruk.Count > 0 || yazdiriliyor || parcaGeliyor;
+                lock (kilit) return kuyruk.Count > 0 || yazdiriliyor || parcaGeliyor || Volatile.Read(ref izlenen) > 0;
             }
         }
 
+        /// <summary>
+        /// Telefonda A4'e oturtulmuş sayfaları yazdırır. Telefon "izle" dediyse (2.0'dan beri) iş yazıcı kuyruğundan çıkana
+        /// kadar izlenir: sürerse "basiliyor", sorun çıkınca "sorun", düzelince "devam", sonunda "yazdirildi" ya da "yarim"
+        /// gönderilir. Eski telefonlara kuyruğa gönderince hemen "yazdirildi" denir.
+        /// </summary>
         void Yazdir(BekleyenIs b)
         {
             Anahtarlar a = anahtarlar();
             string ad = Json.Metin(b.Paket.Baslik, "ad") ?? "Çıktı";
             int kopya = (int)Math.Max(1, Math.Min(20, Json.Sayi(b.Paket.Baslik, "kopya", 1)));
             bool renkli = Json.Mantik(b.Paket.Baslik, "renkli");
-            var kayit = new IsKaydi { Zaman = DateTime.Now, Ad = ad, Sayfa = b.Paket.Parcalar.Count * kopya };
+            bool izle = Json.Mantik(b.Paket.Baslik, "izle");
+            var kayit = new IsKaydi
+            {
+                Zaman = DateTime.Now, Ad = ad, Sayfa = b.Paket.Parcalar.Count * kopya,
+                Sayfalar = b.Paket.Parcalar, Kopya = kopya, Renkli = renkli,
+            };
+            IIsIzleyici iz = null;
             try
             {
                 if (b.Paket.Parcalar.Count == 0) throw new Exception("işte sayfa yok");
                 IYazici y = yazici();
                 if (y == null || !y.Var) throw new Exception("bilgisayarda seçili yazıcı bulunamadı");
-                y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, null);
+                iz = y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, null);
                 kayit.Basarili = true;
-                kayit.Durum = "yazdırıldı";
-                Kayit.Yaz("Yazdırıldı: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
-                Cevapla(a, b.No, "yazdirildi", "", kayit.Sayfa);
+                kayit.Yazdiriliyor = iz != null;
+                kayit.Durum = iz != null ? "yazdırılıyor" : "yazdırıldı";
+                Kayit.Yaz("Yazıcıya gönderildi: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
+                // İzlenen işte "basiliyor" izlemeden gider (iş hemen biterse hiç gitmez: ntfy'nin günlük mesaj sınırı).
+                if (!izle || iz == null) Cevapla(a, b.No, "yazdirildi", "", kayit.Sayfa);
             }
             catch (Exception ex)
             {
                 kayit.Basarili = false;
+                kayit.Sayfalar = null;
                 kayit.Durum = "hata: " + ex.Message;
                 Kayit.Yaz("Yazdırılamadı: " + ad + ": " + ex);
                 Cevapla(a, b.No, "hata", ex.Message, 0);
             }
             Action<IsKaydi> o = IsBitti;
             if (o != null) try { o(kayit); } catch { }
+            if (kayit.Yazdiriliyor) IzlemeyiBaslat(kayit, iz, izle ? a : null, b.No);
         }
 
-        /// <summary>Müşteri klasörleri ve grupları: her satır "müşteri \t grup \t grup…", UTF-8, gzip.</summary>
+        /// <summary>Bu kadar sürede bitmeyen izlenen iş için telefona "basiliyor" denir.</summary>
+        static readonly TimeSpan BasiliyorGecikmesi = TimeSpan.FromSeconds(4);
+
+        /// <summary>
+        /// Kuyruktaki işi arka planda izler (iş kuyruğu beklemesin: sıradaki işler bu arada yazdırılır).
+        /// [telefon] null değilse durum değişiklikleri telefona da gönderilir.
+        /// </summary>
+        void IzlemeyiBaslat(IsKaydi k, IIsIzleyici iz, Anahtarlar telefon, string no)
+        {
+            Interlocked.Increment(ref izlenen);
+            var t = new Thread(delegate ()
+            {
+                bool bitti = false;
+                try
+                {
+                    var takip = new IsTakibi(k.Sayfa, DateTime.UtcNow);
+                    DateTime basla = DateTime.UtcNow;
+                    DateTime son = basla.AddMinutes(60);
+                    bool haberVerildi = telefon == null;
+                    while (calis && DateTime.UtcNow < son)
+                    {
+                        IsDurumu d;
+                        try { d = iz.Oku(); }
+                        catch (Exception ex)
+                        {
+                            Kayit.Yaz("İş izlenemedi (" + k.Ad + "): " + ex.Message);
+                            break;
+                        }
+                        if (takip.Isle(d, DateTime.UtcNow))
+                        {
+                            k.Basilan = takip.Basilan;
+                            k.OlanSorun = takip.OlanSorun;
+                            if (takip.Bitti)
+                            {
+                                bitti = true;
+                                break;
+                            }
+                            k.Sorun = takip.SuAnkiSorun;
+                            k.Durum = k.Sorun != Sorun.Yok ? Sorunlar.Baslik(k.Sorun) : "yazdırılıyor";
+                            Kayit.Yaz("Yazdırma: " + k.Ad + ": " + (k.Sorun != Sorun.Yok ? Sorunlar.Baslik(k.Sorun) : "sürüyor"));
+                            Guncellendi(k);
+                            if (telefon != null)
+                            {
+                                var ek = new Dictionary<string, object>
+                                {
+                                    { "sorun", Sorunlar.Kod(k.Sorun) }, { "basilan", takip.Basilan }, { "toplam", takip.Toplam },
+                                };
+                                Cevapla(telefon, no, k.Sorun != Sorun.Yok ? "sorun" : "devam", Sorunlar.Baslik(k.Sorun), k.Sayfa, ek, null);
+                                haberVerildi = true;
+                            }
+                        }
+                        if (!haberVerildi && DateTime.UtcNow - basla >= BasiliyorGecikmesi)
+                        {
+                            Cevapla(telefon, no, "basiliyor", "", k.Sayfa);
+                            haberVerildi = true;
+                        }
+                        Thread.Sleep(1500);
+                    }
+                    k.Sorun = Sorun.Yok;
+                    k.Yarim = bitti && takip.Yarim;
+                    k.Basilan = takip.Basilan;
+                    if (k.Yarim) k.Basarili = false;
+                    k.Durum = k.Yarim ? "yarım kaldı" : "yazdırıldı";
+                    Kayit.Yaz("Yazdırma bitti: " + k.Ad + ": " + (bitti ? (k.Yarim ? "yarım kaldı (" + k.Basilan + "/" + k.Sayfa + ")" : "tamam") : "izleme bırakıldı")
+                        + (k.OlanSorun != Sorun.Yok ? ", arada: " + Sorunlar.Baslik(k.OlanSorun) : ""));
+                    if (telefon != null)
+                    {
+                        var ek = new Dictionary<string, object>
+                        {
+                            { "basilan", takip.Basilan }, { "toplam", takip.Toplam },
+                            { "sorun", Sorunlar.Kod(k.OlanSorun) }, { "sorunVardi", k.OlanSorun != Sorun.Yok },
+                            { "izlenemedi", !bitti },
+                        };
+                        Cevapla(telefon, no, k.Yarim ? "yarim" : "yazdirildi", k.Yarim ? "Yazdırma yarım kaldı." : "", k.Sayfa, ek, null);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Kayit.Yaz("İzleme hatası (" + k.Ad + "): " + ex);
+                }
+                finally
+                {
+                    k.Yazdiriliyor = false;
+                    Interlocked.Decrement(ref izlenen);
+                    Guncellendi(k);
+                }
+            }) { IsBackground = true, Name = "Izleme" };
+            t.Start();
+        }
+
+        void Guncellendi(IsKaydi k)
+        {
+            Action<IsKaydi> g = IsGuncellendi;
+            if (g != null) try { g(k); } catch { }
+        }
+
+        /// <summary>
+        /// Son işlerden birinin seçili sayfalarını ([sayfaNo] 1'den başlar) yeniden yazdırır (bilgisayardaki pencereden).
+        /// Telefona bir şey gönderilmez; iş yine izlenir.
+        /// </summary>
+        public void TekrarYazdir(IsKaydi eski, IList<int> sayfaNo, int kopya)
+        {
+            IList<byte[]> hepsi = eski.Sayfalar;
+            if (hepsi == null || sayfaNo.Count == 0) return;
+            var secili = new List<byte[]>();
+            foreach (int n in sayfaNo) if (n >= 1 && n <= hepsi.Count) secili.Add(hepsi[n - 1]);
+            if (secili.Count == 0) return;
+            kopya = Math.Max(1, Math.Min(20, kopya));
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                var k = new IsKaydi
+                {
+                    Zaman = DateTime.Now, Ad = eski.Ad + " (tekrar)", Sayfa = secili.Count * kopya,
+                    Sayfalar = secili, Kopya = kopya, Renkli = eski.Renkli, Sigdir = eski.Sigdir,
+                };
+                IIsIzleyici iz = null;
+                try
+                {
+                    IYazici y = yazici();
+                    if (y == null || !y.Var) throw new Exception("bilgisayarda seçili yazıcı bulunamadı");
+                    iz = y.Yazdir(k.Ad, secili, kopya, k.Renkli, k.Sigdir);
+                    k.Basarili = true;
+                    k.Yazdiriliyor = iz != null;
+                    k.Durum = iz != null ? "yazdırılıyor" : "yazdırıldı";
+                    Kayit.Yaz("Tekrar yazdırıldı: " + k.Ad + " (" + k.Sayfa + " sayfa)");
+                }
+                catch (Exception ex)
+                {
+                    k.Basarili = false;
+                    k.Sayfalar = null;
+                    k.Durum = "hata: " + ex.Message;
+                    Kayit.Yaz("Tekrar yazdırılamadı: " + k.Ad + ": " + ex);
+                }
+                Action<IsKaydi> o = IsBitti;
+                if (o != null) try { o(k); } catch { }
+                if (k.Yazdiriliyor) IzlemeyiBaslat(k, iz, null, "");
+            });
+        }
+
+        /// <summary>
+        /// Müşteri klasörleri ve grupları. 1. parça: her satır "müşteri \t grup \t grup…"; 2. parça (2.0'dan beri):
+        /// her satır "müşteri \t grup \t PDF sayısı \t yyyy-MM-dd". İkisi de UTF-8, gzip.
+        /// </summary>
         void KlasorleriGonder(Anahtarlar a, string no)
         {
             var sb = new StringBuilder();
+            var ay = new StringBuilder();
             string kok = null;
             try
             {
@@ -415,21 +596,31 @@ namespace Cikti
                         foreach (string g in m.Value) sb.Append('\t').Append(g);
                         sb.Append('\n');
                     }
+                    foreach (GrupAyrintisi g in arsiv.Ayrintilar())
+                    {
+                        ay.Append(g.Musteri).Append('\t').Append(g.Grup).Append('\t').Append(g.Pdf).Append('\t')
+                            .Append(g.Son.HasValue ? g.Son.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "").Append('\n');
+                    }
                 }
             }
             catch (Exception ex)
             {
                 Kayit.Yaz("Klasör listesi hazırlanamadı: " + ex.Message);
             }
+            var ek = new Dictionary<string, object> { { "kok", kok != null ? Path.GetFileName(kok.TrimEnd('\\')) : "" } };
+            Cevapla(a, no, kok != null ? "klasorler" : "hata", kok != null ? "" : "Bilgisayarda taramaların kaydedileceği klasör seçili değil.",
+                0, ek, new List<byte[]> { Sikistir(sb.ToString()), Sikistir(ay.ToString()) });
+        }
+
+        static byte[] Sikistir(string metin)
+        {
             var bellek = new MemoryStream();
             using (var gz = new GZipStream(bellek, CompressionLevel.Optimal, true))
             {
-                byte[] b = Encoding.UTF8.GetBytes(sb.ToString());
+                byte[] b = Encoding.UTF8.GetBytes(metin);
                 gz.Write(b, 0, b.Length);
             }
-            var ek = new Dictionary<string, object> { { "kok", kok != null ? Path.GetFileName(kok.TrimEnd('\\')) : "" } };
-            Cevapla(a, no, kok != null ? "klasorler" : "hata", kok != null ? "" : "Bilgisayarda taramaların kaydedileceği klasör seçili değil.",
-                0, ek, new List<byte[]> { bellek.ToArray() });
+            return bellek.ToArray();
         }
 
         /// <summary>Tarama: PDF'i müşteri\grup klasörüne kaydet, istendiyse sığdırarak yazdır.</summary>
@@ -442,7 +633,12 @@ namespace Cikti
             bool renkli = Json.Mantik(h, "renkli");
             bool yazdir = Json.Mantik(h, "yazdir");
             var sigdir = new Sigdirma { Sola = Json.Metin(h, "yon") != "saga", KenarMm = Math.Max(0, Math.Min(25, Json.Sayi(h, "kenar", 5))) };
-            var kayit = new IsKaydi { Zaman = DateTime.Now, Ad = ad, Sayfa = yazdir ? b.Paket.Parcalar.Count * kopya : 0 };
+            var kayit = new IsKaydi
+            {
+                Zaman = DateTime.Now, Ad = ad, Sayfa = yazdir ? b.Paket.Parcalar.Count * kopya : 0,
+                Sayfalar = yazdir ? b.Paket.Parcalar : null, Kopya = kopya, Renkli = renkli, Sigdir = sigdir,
+            };
+            IIsIzleyici iz = null;
 
             string yol = null, kayitHata = null, yazdirmaHata = null;
             try
@@ -463,8 +659,8 @@ namespace Cikti
                 {
                     IYazici y = yazici();
                     if (y == null || !y.Var) throw new Exception("bilgisayarda seçili yazıcı bulunamadı");
-                    y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, sigdir);
-                    Kayit.Yaz("Tarama yazdırıldı: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
+                    iz = y.Yazdir(ad, b.Paket.Parcalar, kopya, renkli, sigdir);
+                    Kayit.Yaz("Tarama yazıcıya gönderildi: " + ad + " (" + kayit.Sayfa + " sayfa, " + y.Ad + ")");
                 }
                 catch (Exception ex)
                 {
@@ -474,8 +670,10 @@ namespace Cikti
             }
 
             kayit.Basarili = kayitHata == null && yazdirmaHata == null;
+            kayit.Yazdiriliyor = yazdir && yazdirmaHata == null && iz != null;
+            if (yazdirmaHata != null) kayit.Sayfalar = null;
             kayit.Durum = kayit.Basarili
-                ? (yazdir ? "kaydedildi, yazdırıldı" : "kaydedildi")
+                ? (yazdir ? (kayit.Yazdiriliyor ? "kaydedildi, yazdırılıyor" : "kaydedildi, yazdırıldı") : "kaydedildi")
                 : "hata: " + (kayitHata ?? yazdirmaHata);
             var ek = new Dictionary<string, object>
             {
@@ -487,6 +685,8 @@ namespace Cikti
             Cevapla(a, b.No, kayit.Basarili ? "tamam" : "hata", kayitHata ?? yazdirmaHata ?? "", kayit.Sayfa, ek, null);
             Action<IsKaydi> o = IsBitti;
             if (o != null) try { o(kayit); } catch { }
+            // Taramanın yazdırılması bilgisayarda izlenir (telefon sıradaki modeli yüklemeye geçer).
+            if (kayit.Yazdiriliyor) IzlemeyiBaslat(kayit, iz, null, b.No);
         }
 
         void Cevapla(Anahtarlar a, string no, string durum, string mesaj, int sayfa)

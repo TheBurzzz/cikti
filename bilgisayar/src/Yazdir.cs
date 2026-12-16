@@ -54,8 +54,9 @@ namespace Cikti
             return Varsayilan();
         }
 
-        public void Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
+        public IIsIzleyici Yazdir(string isAdi, IList<byte[]> sayfalar, int kopya, bool renkli, Sigdirma sigdir)
         {
+            string belgeAdi = "Çıktı - " + isAdi + " · " + DateTime.Now.ToString("HH:mm:ss");
             var akislar = new List<MemoryStream>();
             var resimler = new List<Image>();
             try
@@ -74,7 +75,7 @@ namespace Cikti
                 {
                     pd.PrinterSettings.PrinterName = ad;
                     if (!pd.PrinterSettings.IsValid) throw new Exception("yazıcı bulunamadı: " + ad);
-                    pd.DocumentName = "Çıktı - " + isAdi;
+                    pd.DocumentName = belgeAdi;
                     pd.PrintController = new StandardPrintController();
                     pd.PrinterSettings.Copies = 1;
                     pd.DefaultPageSettings.Landscape = false;
@@ -111,6 +112,8 @@ namespace Cikti
                     };
                     pd.Print();
                 }
+                // Kuyruktaki iş belge adıyla bulunur (saat, aynı adlı önceki işlerle karışmasın diye).
+                return new WindowsIsIzleyici(ad, belgeAdi);
             }
             finally
             {

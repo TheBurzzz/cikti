@@ -17,5 +17,6 @@
     <Compile Include="../src/Ayarlar.cs" />
     <Compile Include="../src/Arsiv.cs" />
     <Compile Include="../src/OneDrive.cs" />
+    <Compile Include="../src/YaziciIzleme.cs" />
   </ItemGroup>
 </Project>

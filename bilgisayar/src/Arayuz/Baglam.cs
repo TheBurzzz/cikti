@@ -59,6 +59,7 @@ namespace Cikti
                 Ayar.Kaydet(); // son mesaj diske yazılsın: yeniden açılınca aynı iş tekrar basılmasın
                 Ui(delegate { IsEkle(k); });
             };
+            Alici.IsGuncellendi += delegate (IsKaydi k) { Ui(delegate { IsGuncelle(k); }); };
 
             var menu = new ContextMenuStrip();
             menu.Items.Add("Aç", null, delegate { Goster(); });
@@ -127,10 +128,64 @@ namespace Cikti
         {
             Isler.Insert(0, k);
             if (Isler.Count > 20) Isler.RemoveAt(Isler.Count - 1);
+            SayfalariBirak();
             Yenile();
+            if (k.Yazdiriliyor) return; // yazıcıdan çıkınca (ya da sorun olunca) söylenir
             tepsi.ShowBalloonTip(5000, "Çıktı",
                 k.Basarili ? k.Ad + " · " + k.Sayfa + " sayfa yazdırıldı" : "Yazdırılamadı: " + k.Ad + " (" + k.Durum + ")",
                 k.Basarili ? ToolTipIcon.Info : ToolTipIcon.Warning);
+        }
+
+        readonly Dictionary<IsKaydi, Sorun> bildirilenSorun = new Dictionary<IsKaydi, Sorun>();
+        readonly HashSet<IsKaydi> bitisiBildirildi = new HashSet<IsKaydi>();
+
+        /// <summary>İzlenen iş değişti: sorun çıkınca ya da iş bitince bildirim.</summary>
+        void IsGuncelle(IsKaydi k)
+        {
+            Yenile();
+            if (k.Yazdiriliyor)
+            {
+                Sorun s = k.Sorun;
+                Sorun onceki;
+                bildirilenSorun.TryGetValue(k, out onceki);
+                if (s == onceki) return;
+                bildirilenSorun[k] = s;
+                if (s != Sorun.Yok)
+                    tepsi.ShowBalloonTip(8000, Sorunlar.Baslik(s) + " · " + k.Ad, Sorunlar.Ipucu(s), ToolTipIcon.Warning);
+                return;
+            }
+            bildirilenSorun.Remove(k);
+            if (!bitisiBildirildi.Add(k)) return;
+            if (bitisiBildirildi.Count > 50) bitisiBildirildi.Clear();
+            if (k.Yarim)
+                tepsi.ShowBalloonTip(8000, "Yarım kaldı · " + k.Ad,
+                    k.Basilan + "/" + k.Sayfa + " sayfa basıldı. Kalanları yazdırmak için Çıktı'da işe tıkla.", ToolTipIcon.Warning);
+            else
+                tepsi.ShowBalloonTip(5000, "Çıktı", k.Ad + " · " + k.Sayfa + " sayfa yazdırıldı"
+                    + (k.OlanSorun != Sorun.Yok ? " (arada: " + Sorunlar.Baslik(k.OlanSorun).ToLower(new System.Globalization.CultureInfo("tr-TR")) + ")" : ""),
+                    ToolTipIcon.Info);
+        }
+
+        /// <summary>Tekrar yazdırmak için saklanan sayfalar: son 3 saatin işleri, en çok ~60 MB.</summary>
+        void SayfalariBirak()
+        {
+            long toplam = 0;
+            foreach (IsKaydi k in Isler)
+            {
+                IList<byte[]> s = k.Sayfalar;
+                if (s == null) continue;
+                long boy = 0;
+                foreach (byte[] b in s) boy += b.Length;
+                if ((DateTime.Now - k.Zaman).TotalHours > 3 || toplam + boy > 60L * 1024 * 1024) k.Sayfalar = null;
+                else toplam += boy;
+            }
+        }
+
+        /// <summary>Penceredeki listeden: işin sayfalarını yeniden yazdırma penceresi.</summary>
+        public void TekrarYazdirSor(IsKaydi k, IWin32Window sahip)
+        {
+            if (k == null || k.Sayfalar == null) return;
+            using (var p = new TekrarYazdirPenceresi(this, k)) p.ShowDialog(sahip);
         }
 
         public void Goster()

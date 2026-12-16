@@ -23,8 +23,17 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   1.1.0 kurulumu, ayarları (eşleştirme) ve kısayolları yeni adlara taşır. Tek kopya ve komut olayının adları
   (`Local\CiktiAlici_*`) bilerek değişmedi. `bilgisayar/CiktiAlici.exe`, 1.0.0'ın güncelleyicisi o adresten
   indirdiği için `Cikti.exe`'nin kopyası olarak durur. Program iş yokken kendiliğinden güncellenir (2 saatte bir bakar).
+  İş takibi (2.0): `src/YaziciIzleme.cs`: `WindowsIsIzleyici` (winspool EnumJobs/GetPrinter; iş, benzersiz belge adıyla
+  "Çıktı - ad · HH:mm:ss" bulunur), `IsTakibi` (değişiklik art arda 2 okumada sayılır; kuyrukta silinirken görülen iş yarım,
+  görülmeden kaybolan iş basılmış; max(120 sn, sayfa×30 sn) kıpırdamazsa "ilerlemiyor"; "kapalı" ve "ilerlemiyor" sayfa
+  kaybı sayılmaz), `SayfaAraligi`. `Alici.IzlemeyiBaslat` 1,5 sn'de bir okur (en çok 60 dk), balon `Baglam.IsGuncelle`'de.
+  Listede işe tıklayınca `Arayuz/TekrarYazdir.cs` (sayfalar 3 saat / 60 MB tutulur, `Alici.TekrarYazdir`).
 - `tarama/` + `ui/Tarama.kt`: Tara → müşteri/grup klasörüne PDF (OneDrive) + yazdır. Müşteri listeden seçilir
-  (`TaramaModeli.EN_COK_KULLANILAN` en üstte, kalanlar alfabetik), grup açılışta boş gelir. Bir grubun modelleri taranıp
+  (`TaramaModeli.EN_COK_KULLANILAN` en üstte, kalanlar alfabetik), grup açılışta boş gelir. Yazılan grup adında ya da aynı
+  kökte numaralı (`SIRENA2`, `SIRENA 3`; `tarama/GrupAdi.kt`, numara 1–20, sondaki tarih atılır) klasör varsa tarama
+  düğmesi kapanır, `GrupSecimKarti` sorar: var olana ekle ya da `GrupAdi.yeniAd` (kökün sonraki numarası). Listeden seçilen
+  grup ya da aynı grupta bekleyen model varsa sorulmaz. Klasörlerin PDF sayısı/son tarihi `Ayarlar.klasorBilgileri`'nde.
+  Bir grubun modelleri taranıp
   adlandırılarak `files/taramalar/` içinde birikir (`TaramaDeposu`); en sonda "OneDrive'a yükle" hepsini sırayla gönderir.
   Tarama ML Kit Document Scanner (`play-services-mlkit-document-scanner`, galeriye kaydetmez); taramadan sonra her sayfa tek
   dokunuşla döndürülür (Google'ın ekranına tuş eklenemiyor). Sayfalar 200 dpi (A4'e göre) JPEG yapılıp "tarama" işi olarak gider.
@@ -53,8 +62,15 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
 - Telefon → `konu`: `yokla`, `klasorler`, `iptal` (base64 metin), `parca` (ek, `is.ck`). İş paketi (`tur: is` = A4'e
   oturtulmuş sayfalar, ya da `tur: tarama` = taranmış sayfalar + musteri/grup/ad/kopya/renkli/yazdir/yon/kenar) 2.000.000
   baytlık dilimlere bölünür, her dilim ayrı zarf. Bilgisayar → `konu-y`: `cevap` (`hazir`/`yazdirildi`/`hata`/`eski`;
-  taramada `tamam` + kayit/kayitHata/yazdirildi/yazdirmaHata; `klasorler` + gzip'li "müşteri TAB grup…" satırları).
+  taramada `tamam` + kayit/kayitHata/yazdirildi/yazdirmaHata; `klasorler` + gzip'li "müşteri TAB grup…" satırları,
+  2.0'dan beri 2. parça gzip'li "müşteri TAB grup TAB pdfSayısı TAB yyyy-MM-dd" satırları).
   Cevap 3800 karakteri aşarsa ek (`cevap.ck`, ham zarf) olarak gider; telefon ekleri indirip açar.
+- İş takibi (2.0): `is` başlığında `izle: true` varsa bilgisayar işi kuyruktan çıkana kadar izler: 4 sn'de bitmezse
+  `basiliyor`, sorun değişince `sorun` (sorun = kagit-bitti/kagit-sikisti/kapak/kapali/hata/ilerlemiyor, basilan, toplam)
+  ya da `devam`; sonunda `yazdirildi` (sorun, sorunVardi, izlenemedi) ya da `yarim` (basilan, toplam, sorun). `izle`
+  yoksa (eski telefon) kuyruğa verince hemen `yazdirildi`. Telefon ilk cevabı 75 sn, her ara durumdan sonra 10 dk bekler
+  (`BilgisayarYolu`, `BilgisayarKanali.cevaplariBekle`); süre biterse `Basarili(bilinmiyor)`. Taramalarda ve bilgisayardan
+  yeniden yazdırmada telefona ara durum gitmez. Ara durumlar ntfy'nin günlük mesaj sınırından yer: gereksiz cevap ekleme.
 - ntfy.sh ücretsiz sınırları (IP başına): günde 250 mesaj, ek başına 2 MiB, 3 saatte toplam 20 MiB ek, istek kovası 60 (5 sn'de 1).
   Telefon cevabı akışla bekler (yoklama döngüsü yok); `since` sunucunun yayın zamanından alınır. Bilgisayar iş yaşını
   sunucu saatine göre hesaplar (`open`/`keepalive` olayları), 180 sn'den eski işi basmaz, iptal için 1,5 sn bekler.

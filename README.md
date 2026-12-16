@@ -24,6 +24,8 @@ Uygulamadan da **PDF seç ve yazdır** ile dosya seçilebilir. Yazıcıya ulaş�
 ## Tara: OneDrive'a kaydet ve yazdır
 
 1. Çıktı → **Tara**. **Müşteri**yi listeden seç (SORGENFRI, LYKKA, DEERBERG en üstte), **Grup**u yaz.
+   O adda (ya da `SIRENA2`, `SIRENA 3` gibi numaralı) klasör zaten varsa Çıktı sorar: **Buna ekle** ya da
+   **Yeni klasör: SIRENA 4**. Her klasörün kaç PDF'i olduğu ve son PDF'in tarihi görünür.
 2. **Model tara**: Google'ın tarayıcısı açılır (kenar bulma, kırpma, birden çok sayfa). Görüntüler galeriye kaydedilmez.
 3. Taranan sayfalar görünür; bir sayfaya dokununca 90° döner. **PDF adı**nı (model) yaz → **Listeye ekle**.
 4. Gruptaki diğer modeller için 2–3'ü tekrarla; müşteri ve grup aynı kalır.
@@ -39,6 +41,19 @@ kalır, sonra tekrar yüklenir. Kayıt klasörü bilgisayardaki Çıktı pencere
 Çıktı → **Tara ve yazdır**: Google'ın tarayıcısı hemen açılır. Taranan sayfalar görünür (dokununca 90° döner);
 kopya ve rengi seçip **Yazdır**'a bas. Sayfalar hiçbir yere kaydedilmez, OneDrive'a gitmez; iş bitince telefondan da silinir.
 PDF yazdırmayla aynı yoldan gider: telefon yazıcının Wi-Fi'ındaysa doğrudan, değilse bilgisayar üzerinden.
+
+## Kâğıt biterse, sıkışırsa, iş yarım kalırsa
+
+İş bilgisayar üzerinden gittiyse telefon kâğıda çıkana kadar bekler (pencereyi kapatabilirsin, iş sürer):
+
+- Kâğıt biterse, sıkışırsa ya da kapak açıksa ne yapacağın yazar; düzelince yazdırma kaldığı yerden sürer.
+- İş yarım kalırsa (ör. sıkışan iş silindi) kaç sayfanın basıldığı görünür, eksik sayfalar seçili gelir:
+  **Seçilenleri yazdır**. Arada sorun olduysa ya da kâğıt eksik çıktıysa (**Eksik sayfa var**) sayfaları kendin seçersin.
+- Bilgisayardaki Çıktı da saatin yanında uyarır. Penceredeki listede bir işe tıklayınca istediğin sayfaları
+  (ör. `3-5`) yeniden yazdırır; son 3 saatin işleri durur.
+
+Yazıcının durumunu Windows'tan okur. Sürücü durum bildirmiyorsa iş uzun süre ilerlemeyince "Yazıcı ilerlemiyor" der.
+Yazıcıya Wi-Fi'dan doğrudan giden işte bu takip yok; eksik çıkan sayfa için **Eksik sayfa var**.
 
 ## Wi-Fi olmadan: iş bilgisayarı üzerinden
 
