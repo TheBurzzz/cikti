@@ -1,13 +1,11 @@
 {
-  "surum": "2.0",
-  "kod": 11,
-  "apk": "apk/Cikti-v2.0.apk",
-  "boyut": 3635712,
-  "sha256": "bf949a219a018c6972e6cf32cde11a90bd4cd380b6524294cbc218dde5022e8c",
+  "surum": "2.1",
+  "kod": 12,
+  "apk": "apk/Cikti-v2.1.apk",
+  "boyut": 3619324,
+  "sha256": "96e5ebec65c1e99b45326794be8790a5e955bfe6091f003bfc0653e356323aad",
   "notlar": [
-    "Tara: yazdığın grup adında klasör varsa sorar: var olana ekle ya da yeni klasör aç",
-    "Kâğıt biterse ya da sıkışırsa ne yapacağın yazar; düzelince yazdırma sürer",
-    "Yarım kalan işte eksik sayfalar seçili gelir, tek dokunuşla yeniden yazdırılır",
-    "Bilgisayar: sorunda uyarır; listedeki işe tıklayıp sayfaları yeniden yazdırabilirsin"
+    "Eksik sayfaları seçerken her sayfanın küçük görseli ve numarası görünür",
+    "Bilgisayar: Tekrar yazdır penceresinde sayfalar görselleriyle seçilir"
   ]
 }

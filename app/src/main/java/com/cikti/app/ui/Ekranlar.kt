@@ -15,8 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,8 +46,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -100,6 +96,10 @@ import com.cikti.app.tarama.Tarayici
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.delay
 import java.util.Locale
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.BoxWithConstraints
 
 @Composable
 fun Uygulama(model: AnaModel, activity: ComponentActivity) {
@@ -424,7 +424,8 @@ fun YazdirmaPenceresi(
     ) {
         Surface(shape = RoundedCornerShape(28.dp), color = renkler.surfaceContainerHigh) {
             Column(
-                Modifier.widthIn(min = 280.dp).padding(24.dp),
+                // Küçük ekranda sayfa seçimi sığmazsa pencere kayar.
+                Modifier.widthIn(min = 280.dp).verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -533,28 +534,40 @@ fun YazdirmaPenceresi(
 }
 
 /** Yarım kalan ya da arada sorun olan işte yeniden yazdırılacak sayfaları seçme (belge açıksa). */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SayfaSecimi(model: AnaModel, ilkSecim: List<Int>) {
     val s = model.sonIs ?: return
     val sayfalar = s.indeksler.distinct().sorted().filter { it < model.sayfalar.size }
     if (sayfalar.isEmpty()) return
     var secili by remember(s, ilkSecim) { mutableStateOf(ilkSecim.toSet()) }
+    LaunchedEffect(s) { model.onizlemeleriHazirla() }
     Text(
-        if (ilkSecim.isEmpty()) "Yeniden yazdırılacak sayfalar:" else "Eksik sayfalar (değiştirebilirsin):",
+        if (ilkSecim.isEmpty()) "Yeniden yazdırılacak sayfalara dokun:" else "Eksik sayfalar seçili (değiştirebilirsin):",
         style = MaterialTheme.typography.labelLarge,
         modifier = Modifier.fillMaxWidth(),
     )
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        sayfalar.forEach { i ->
-            FilterChip(
-                selected = i in secili,
-                onClick = { secili = if (i in secili) secili - i else secili + i },
-                label = { Text("${i + 1}") },
-                leadingIcon = if (i in secili) {
-                    { Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
-                } else null,
-            )
+    val izgara = rememberLazyGridState(initialFirstVisibleItemIndex = sayfalar.indexOfFirst { it in ilkSecim }.coerceAtLeast(0))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // En çok iki sıra tam görünür; daha çoksa üçüncü sıranın ucu görünür ki kaydırılabildiği anlaşılsın.
+        val yanBosluk = 10.dp
+        val altBosluk = 8.dp
+        val sutun = ((maxWidth + yanBosluk) / (92.dp + yanBosluk)).toInt().coerceAtLeast(1)
+        val kutu = (maxWidth - yanBosluk * (sutun - 1)) / sutun
+        val satirBoyu = kutu * (297f / 210f) + 26.dp
+        val satir = (sayfalar.size + sutun - 1) / sutun
+        val yukseklik = if (satir <= 2) satirBoyu * satir + altBosluk * (satir - 1) else satirBoyu * 2.4f + altBosluk * 2
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(sutun),
+            state = izgara,
+            horizontalArrangement = Arrangement.spacedBy(yanBosluk),
+            verticalArrangement = Arrangement.spacedBy(altBosluk),
+            modifier = Modifier.fillMaxWidth().height(yukseklik),
+        ) {
+            items(sayfalar, key = { it }) { i ->
+                SecimKucugu(i, model.sayfalar.getOrNull(i)?.onizleme, i in secili) {
+                    secili = if (i in secili) secili - i else secili + i
+                }
+            }
         }
     }
     Button(
@@ -565,6 +578,41 @@ private fun SayfaSecimi(model: AnaModel, ilkSecim: List<Int>) {
         enabled = secili.isNotEmpty(),
         modifier = Modifier.fillMaxWidth(),
     ) { Text(if (secili.isEmpty()) "Sayfa seç" else "Seçilenleri yazdır (${secili.size})") }
+}
+
+/** Sayfa seçimindeki küçük görsel: dokununca seçilir ya da bırakılır. */
+@Composable
+private fun SecimKucugu(i: Int, resim: ImageBitmap?, secili: Boolean, tikla: () -> Unit) {
+    val renkler = MaterialTheme.colorScheme
+    val sekil = RoundedCornerShape(8.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = tikla),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(210f / 297f)
+                .clip(sekil)
+                .background(Color.White)
+                .border(if (secili) 2.5.dp else 1.dp, if (secili) renkler.primary else renkler.outlineVariant, sekil),
+        ) {
+            if (resim != null) {
+                Image(resim, contentDescription = "Sayfa ${i + 1}", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            } else {
+                CircularProgressIndicator(Modifier.align(Alignment.Center).size(20.dp), strokeWidth = 2.dp)
+            }
+            if (!secili) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f)))
+            SecimIsareti(secili, Modifier.align(Alignment.TopEnd).padding(5.dp), boyut = 22.dp)
+        }
+        Text(
+            "Sayfa ${i + 1}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (secili) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (secili) renkler.primary else renkler.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+        )
+    }
 }
 
 private fun sorunBasligi(kod: String): String = when (kod) {

@@ -47,10 +47,11 @@ PDF yazdırmayla aynı yoldan gider: telefon yazıcının Wi-Fi'ındaysa doğrud
 İş bilgisayar üzerinden gittiyse telefon kâğıda çıkana kadar bekler (pencereyi kapatabilirsin, iş sürer):
 
 - Kâğıt biterse, sıkışırsa ya da kapak açıksa ne yapacağın yazar; düzelince yazdırma kaldığı yerden sürer.
-- İş yarım kalırsa (ör. sıkışan iş silindi) kaç sayfanın basıldığı görünür, eksik sayfalar seçili gelir:
-  **Seçilenleri yazdır**. Arada sorun olduysa ya da kâğıt eksik çıktıysa (**Eksik sayfa var**) sayfaları kendin seçersin.
-- Bilgisayardaki Çıktı da saatin yanında uyarır. Penceredeki listede bir işe tıklayınca istediğin sayfaları
-  (ör. `3-5`) yeniden yazdırır; son 3 saatin işleri durur.
+- İş yarım kalırsa (ör. sıkışan iş silindi) kaç sayfanın basıldığı görünür. Sayfalar küçük görselleri ve numaralarıyla
+  çıkar, eksik olanlar seçili gelir: **Seçilenleri yazdır**. Arada sorun olduysa ya da kâğıt eksik çıktıysa
+  (**Eksik sayfa var**) sayfalara dokunup kendin seçersin.
+- Bilgisayardaki Çıktı da saatin yanında uyarır. Penceredeki listede bir işe tıklayınca sayfalar küçük görselleriyle
+  açılır; tıklayıp seçtiklerini yeniden yazdırır. Son 3 saatin işleri durur.
 
 Yazıcının durumunu Windows'tan okur. Sürücü durum bildirmiyorsa iş uzun süre ilerlemeyince "Yazıcı ilerlemiyor" der.
 Yazıcıya Wi-Fi'dan doğrudan giden işte bu takip yok; eksik çıkan sayfa için **Eksik sayfa var**.

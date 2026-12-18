@@ -27,7 +27,9 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   "Çıktı - ad · HH:mm:ss" bulunur), `IsTakibi` (değişiklik art arda 2 okumada sayılır; kuyrukta silinirken görülen iş yarım,
   görülmeden kaybolan iş basılmış; max(120 sn, sayfa×30 sn) kıpırdamazsa "ilerlemiyor"; "kapalı" ve "ilerlemiyor" sayfa
   kaybı sayılmaz), `SayfaAraligi`. `Alici.IzlemeyiBaslat` 1,5 sn'de bir okur (en çok 60 dk), balon `Baglam.IsGuncelle`'de.
-  Listede işe tıklayınca `Arayuz/TekrarYazdir.cs` (sayfalar 3 saat / 60 MB tutulur, `Alici.TekrarYazdir`).
+  Listede işe tıklayınca `Arayuz/TekrarYazdir.cs`: sayfalar küçük görselleriyle (`SayfaKutusu.KucukUret`, basıldığı gibi,
+  arka planda), tıklayınca seçilir (sayfalar 3 saat / 60 MB tutulur, `Alici.TekrarYazdir`). Pencereler Linux'ta Mono +
+  Xvfb ile görülebilir (Mono'da `DeviceDpi` yok: kopyada sayıyla değiştir, eksik sınıflar için küçük taslaklar yaz).
 - `tarama/` + `ui/Tarama.kt`: Tara → müşteri/grup klasörüne PDF (OneDrive) + yazdır. Müşteri listeden seçilir
   (`TaramaModeli.EN_COK_KULLANILAN` en üstte, kalanlar alfabetik), grup açılışta boş gelir. Yazılan grup adında ya da aynı
   kökte numaralı (`SIRENA2`, `SIRENA 3`; `tarama/GrupAdi.kt`, numara 1–20, sondaki tarih atılır) klasör varsa tarama
@@ -47,7 +49,9 @@ PDF/resim sayfalarını dikey A4'e oturtup (yatay sayfaları 90° döndürerek) 
   `bilgisayar/src/OneDrive.cs` OneDrive'ı `/background` ile başlatır (program açıldıktan 1 dk sonra, klasör listesi istenince
   ve kaydederken). OneDrive'ın ayarlarına dokunmaz (kullanıcı şirket bulutuna başka şey yedeklenmesin istiyor).
 - `guncelleme/`: `guncelleme.json` denetimi, indirme + SHA-256 doğrulama, PackageInstaller ile kurulum.
-- `ui/`: Compose ekranları. Durum `AnaModel`'de.
+- `ui/`: Compose ekranları. Durum `AnaModel`'de. Yazdırma sonucu penceresinde (`YazdirmaPenceresi`) eksik sayfalar
+  `SayfaSecimi` ile küçük görselleri (`SayfaDurumu.onizleme`) ve numaralarıyla seçilir; önizlemesi olmayan sayfalar
+  (Tara ve yazdır) `AnaModel.onizlemeleriHazirla` ile o an üretilir.
 
 ## Derleme
 

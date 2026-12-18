@@ -269,6 +269,11 @@ class AnaModel(uygulama: Application) : AndroidViewModel(uygulama) {
         }
     }
 
+    /** Sayfa seçimi için: önizlemesi olmayan sayfalar (ör. Tara ve yazdır'da) varsa üretilir. */
+    fun onizlemeleriHazirla() {
+        if (onizlemeIsi?.isActive != true && sayfalar.any { it.onizleme == null }) onizlemeleriUret()
+    }
+
     fun belgeyiKapat() {
         yazdirmaIsi?.cancel()
         onizlemeIsi?.cancel()

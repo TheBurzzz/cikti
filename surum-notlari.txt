@@ -1,4 +1,2 @@
-Tara: yazdığın grup adında klasör varsa sorar: var olana ekle ya da yeni klasör aç
-Kâğıt biterse ya da sıkışırsa ne yapacağın yazar; düzelince yazdırma sürer
-Yarım kalan işte eksik sayfalar seçili gelir, tek dokunuşla yeniden yazdırılır
-Bilgisayar: sorunda uyarır; listedeki işe tıklayıp sayfaları yeniden yazdırabilirsin
+Eksik sayfaları seçerken her sayfanın küçük görseli ve numarası görünür
+Bilgisayar: Tekrar yazdır penceresinde sayfalar görselleriyle seçilir

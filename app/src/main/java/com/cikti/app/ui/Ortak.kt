@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cikti.app.AnaModel
 import com.cikti.app.BilgisayarDurumu
@@ -88,18 +89,18 @@ fun KopyaSecici(kopya: Int, degistir: (Int) -> Unit) {
 }
 
 @Composable
-fun SecimIsareti(secili: Boolean, modifier: Modifier = Modifier) {
+fun SecimIsareti(secili: Boolean, modifier: Modifier = Modifier, boyut: Dp = 28.dp) {
     val renkler = MaterialTheme.colorScheme
     if (secili) {
         Box(
-            modifier.size(28.dp).clip(CircleShape).background(renkler.primary),
+            modifier.size(boyut).clip(CircleShape).background(renkler.primary),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.Check, contentDescription = "Seçili", tint = renkler.onPrimary, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Check, contentDescription = "Seçili", tint = renkler.onPrimary, modifier = Modifier.size(boyut * 0.64f))
         }
     } else {
         Box(
-            modifier.size(28.dp).clip(CircleShape).background(Color.White).border(2.dp, renkler.outline, CircleShape),
+            modifier.size(boyut).clip(CircleShape).background(Color.White).border(2.dp, renkler.outline, CircleShape),
         )
     }
 }

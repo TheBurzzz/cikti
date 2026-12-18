@@ -1,4 +1,4 @@
-surum=2.0
-boyut=190976
-sha256=3e38841eba82b8563e805cbf8d417b9450f0f9b7fbb538bab5067c04974fbfa0
-notlar=Tara: yazdığın grup adında klasör varsa sorar: var olana ekle ya da yeni klasör aç · Kâğıt biterse ya da sıkışırsa ne yapacağın yazar; düzelince yazdırma sürer · Yarım kalan işte eksik sayfalar seçili gelir, tek dokunuşla yeniden yazdırılır · Bilgisayar: sorunda uyarır; listedeki işe tıklayıp sayfaları yeniden yazdırabilirsin
+surum=2.1
+boyut=197120
+sha256=a2e0fb0aecd59db5f057fbd8afc417a4d3f008edd4ae18147065f04dd86c0c18
+notlar=Eksik sayfaları seçerken her sayfanın küçük görseli ve numarası görünür · Bilgisayar: Tekrar yazdır penceresinde sayfalar görselleriyle seçilir
